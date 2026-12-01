@@ -312,6 +312,83 @@ class HMC(Sampler):
         )
 
 
+class RWMH(Sampler):
+    """Gaussian random-walk Metropolis-Hastings sampler."""
+
+    def __init__(self, config: ConfigDict):
+        super().__init__(config)
+
+        import math
+
+        if "step_size" not in config:
+            raise ValueError("RWMH requires a step_size")
+
+        self.step_size = float(config["step_size"])
+        if not math.isfinite(self.step_size) or self.step_size <= 0:
+            raise ValueError("step_size must be finite and positive")
+
+        if self.tempering_fn is not None:
+            raise ValueError("RWMH requires a stationary target")
+
+        self.D_cl = self.config["density_cl"]
+        self.q_ = jnp.zeros(self.config["sample_shape"])
+        self.logp_ = None
+
+        self.acceptances = 0
+        self.mean_acc = 0.0
+        self.evaluation_counts = {"density": 0, "gradient": 0}
+        self.qall = []
+
+    def post_initialization(self, key: ArrayLike, samples: ArrayLike) -> ArrayLike:
+        """Initialize states and cached target log densities."""
+        self.q_ = jnp.asarray(samples)
+        self.logp_ = jnp.reshape(
+            self.D_cl.log_target_proposal(self.q_, self.tempering),
+            (-1,),
+        )
+
+        chains = self.config["sample_shape"][0]
+        if self.q_.shape != tuple(self.config["sample_shape"]):
+            raise ValueError("Initial samples have an unexpected shape")
+        if self.logp_.shape != (chains,):
+            raise ValueError("Target log density must return one value per chain")
+
+        self.evaluation_counts["density"] += chains
+        return key
+
+    def step(self, key: ArrayLike, prev_samples: ArrayLike) -> Tuple[ArrayLike, ArrayLike]:
+        """Perform one independent Metropolis transition per chain."""
+        key, noise_key, accept_key = jax.random.split(key, 3)
+
+        proposal = self.q_ + self.step_size * jax.random.normal(noise_key, shape=self.q_.shape)
+
+        proposal_logp = jnp.reshape(
+            self.D_cl.log_target_proposal(proposal, self.tempering),
+            (-1,),
+        )
+
+        chains = self.q_.shape[0]
+        self.evaluation_counts["density"] += chains
+
+        log_uniform = jnp.log(jax.random.uniform(accept_key, shape=(chains,)))
+        accept = log_uniform < jnp.minimum(0.0, proposal_logp - self.logp_)
+
+        self.q_ = jnp.where(accept[:, None], proposal, self.q_)
+        self.logp_ = jnp.where(accept, proposal_logp, self.logp_)
+
+        self.acceptances += jnp.sum(accept)
+        self.mean_acc = jnp.mean(accept.astype(jnp.float32))
+        self.qall.append(self.q_)
+
+        return key, self.q_
+
+    def print_stats(self):
+        """Report cumulative proposal acceptance."""
+        proposals = (self.itnum + 1) * self.q_.shape[0]
+        acceptance_rate = self.acceptances / proposals
+        print(f"Iter: {self.itnum:>5d}, " f"acceptance_rate: {float(acceptance_rate):>11.6f}")
+
+
 class SMC(Sampler):
     """Sequential Monte Carlo sampler."""
 

@@ -6,7 +6,21 @@ import pytest
 from rmc.modules.sampler import HMC, SMC
 from rmc.utils.packed_distributions import PackedMultivariateNormal
 
-from .test_density import build_density_class
+
+class GaussianTarget:
+    """Gaussian target with a reproducible random SPD covariance."""
+
+    def __init__(self):
+        key = jax.random.key(1234)
+        B = jax.random.normal(key, shape=(2, 2))
+        covariance = B @ B.T + 0.5 * jnp.eye(2)
+        self.precision = jnp.linalg.inv(covariance)
+
+    def log_target_proposal(self, q, tempering=None):
+        return -0.5 * jnp.einsum("ni,ij,nj->n", q, self.precision, q)
+
+    def der_log_target_proposal(self, q, tempering=None):
+        return -(q @ self.precision)
 
 
 class SetupTest:
@@ -22,7 +36,7 @@ class SetupTest:
         sched = jnp.linspace(0, 1, self.T + 1)
         tempering_fn = lambda tstep: sched[tstep]
 
-        density = build_density_class()
+        density = GaussianTarget()
 
         prior_mean_arr = prior_mean * jnp.ones((1, self.d))
         prior_covariance_arr = jnp.diagflat((prior_std * jnp.ones((self.d,))) ** 2).reshape(
@@ -60,8 +74,9 @@ def test_create_HMC(testobj):
 
 
 def test_run_HMC(testobj):
-    testobj.smp_conf["sample_shape"] = (1, testobj.d)
-    HMCobj = HMC(testobj.smp_conf)
+    config = dict(testobj.smp_conf)
+    config["sample_shape"] = (1, testobj.d)
+    HMCobj = HMC(config)
     try:
         HMCobj.sample()
     except Exception as e:

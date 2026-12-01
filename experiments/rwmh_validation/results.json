@@ -1,0 +1,89 @@
+[
+  {
+    "step_size": 0.25,
+    "acceptance_rate": 0.8783,
+    "coordinate_means": [
+      0.026081610471010208,
+      -0.0005946702440269291
+    ],
+    "coordinate_second_moments": [
+      0.9826327562332153,
+      1.0214749574661255
+    ],
+    "evaluation_counts": {
+      "training": {
+        "density": 0,
+        "gradient": 0,
+        "hvp": 0
+      },
+      "sampling": {
+        "density": 80016,
+        "gradient": 0,
+        "hvp": 0
+      },
+      "total": {
+        "density": 80016,
+        "gradient": 0,
+        "hvp": 0
+      }
+    }
+  },
+  {
+    "step_size": 1.0,
+    "acceptance_rate": 0.5528875,
+    "coordinate_means": [
+      0.00733030354604125,
+      -0.00977112352848053
+    ],
+    "coordinate_second_moments": [
+      1.0040059089660645,
+      0.9926777482032776
+    ],
+    "evaluation_counts": {
+      "training": {
+        "density": 0,
+        "gradient": 0,
+        "hvp": 0
+      },
+      "sampling": {
+        "density": 80016,
+        "gradient": 0,
+        "hvp": 0
+      },
+      "total": {
+        "density": 80016,
+        "gradient": 0,
+        "hvp": 0
+      }
+    }
+  },
+  {
+    "step_size": 2.0,
+    "acceptance_rate": 0.293775,
+    "coordinate_means": [
+      0.017255326732993126,
+      0.00947140995413065
+    ],
+    "coordinate_second_moments": [
+      1.0130209922790527,
+      1.0216165781021118
+    ],
+    "evaluation_counts": {
+      "training": {
+        "density": 0,
+        "gradient": 0,
+        "hvp": 0
+      },
+      "sampling": {
+        "density": 80016,
+        "gradient": 0,
+        "hvp": 0
+      },
+      "total": {
+        "density": 80016,
+        "gradient": 0,
+        "hvp": 0
+      }
+    }
+  }
+]
