@@ -302,64 +302,112 @@ def lj_energy(positions: ArrayLike, epsilon: float = 1.0, sigma: float = 1.0):
     return 0.5 * jnp.sum(pair_energy)
 
 
+DW4_BASIS = jnp.array(
+    [
+        [1 / jnp.sqrt(2), 1 / jnp.sqrt(6), 1 / jnp.sqrt(12)],
+        [-1 / jnp.sqrt(2), 1 / jnp.sqrt(6), 1 / jnp.sqrt(12)],
+        [0.0, -2 / jnp.sqrt(6), 1 / jnp.sqrt(12)],
+        [0.0, 0.0, -3 / jnp.sqrt(12)],
+    ]
+)
+
+
 class DW_4(BaseLogDensity):
-    """Definition of density class for Double Well (DW) potential
-    with 4 particles."""
+    "Four-particle double well on the zero-center-of-mass subspace."
+
+    dim = 6
+
     def __init__(self, a: float, b: float, c: float, d0: float, tau: float):
-            """Initialization of DW-4 parameters.
-    
-            Args:
-                epsilon: well depth.
-                sigma: distance at which the potential is zero.
-            """
-            self.a = a
-            self.b = b
-            self.c = c
-            self.d0 = d0
-            self.tau = tau
-    
-    
-    def log_target(self, x: ArrayLike) -> ArrayLike:
-        """Define log of probability for LJ-13 potential.
-    
-        Args:
-            x: Array to evaluate the log of target distribution.
-    
-        Returns:
-            Log of target distribution evaluated at provided samples.
-            (squeeze needed for auto grad operations.)
-        """
-        # jax.jit(jax.vmap(
-        return -dw4_energy(x, self.a, self.b, self.c, self.d0, self.tau)
+        self.a = a
+        self.b = b
+        self.c = c
+        self.d0 = d0
+        self.tau = tau
+
+    @staticmethod
+    def to_particle_coordinates(z: ArrayLike) -> ArrayLike:
+        "Map reduced coordinates (..., 6) to centered particles (..., 4, 2)."
+        z = jnp.asarray(z)
+        if z.shape[-1] != 6:
+            raise ValueError("DW-4 expects six reduced coordinates")
+        z = z.reshape(z.shape[:-1] + (3, 2))
+        return jnp.einsum("ij,...jk->...ik", DW4_BASIS, z)
+
+    @staticmethod
+    def from_particle_coordinates(x: ArrayLike) -> ArrayLike:
+        "Map particle positions to reduced coordinates, discarding translation."
+        x = jnp.asarray(x)
+        if x.shape[-2:] != (4, 2):
+            raise ValueError("Expected particle coordinates (..., 4, 2)")
+        z = jnp.einsum("ij,...ik->...jk", DW4_BASIS, x)
+        return z.reshape(x.shape[:-2] + (6,))
+
+    def log_target(self, z: ArrayLike) -> ArrayLike:
+        "Evaluate the intrinsic DW-4 log density in reduced coordinates."
+        z = jnp.asarray(z)
+        x = self.to_particle_coordinates(z)
+        flat_x = x.reshape((-1, 4, 2))
+        energy = jax.vmap(
+            lambda particles: dw4_energy(particles, self.a, self.b, self.c, self.d0, self.tau)
+        )(flat_x)
+        return -energy.reshape(z.shape[:-1])
+
+
+def _build_lj13_basis():
+    """Orthonormal Helmert basis for zero-COM 13-particle positions."""
+    columns = []
+    for k in range(1, 13):
+        scale = (k * (k + 1)) ** -0.5
+        column = [scale] * k + [-k * scale] + [0.0] * (12 - k)
+        columns.append(jnp.array(column))
+    return jnp.stack(columns, axis=1)
+
+
+LJ13_BASIS = _build_lj13_basis()
 
 
 class LJ_13(BaseLogDensity):
-    """Definition of density class for Lennard-Jones potential
-    with 13 particles."""
-    def __init__(self, epsilon: float, sigma: float):
-            """Initialization of LJ-13 parameters.
-    
-            Args:
-                epsilon: well depth.
-                sigma: distance at which the potential is zero.
-            """
-            self.epsilon = epsilon
-            self.sigma = sigma
-    
-    
-    def log_target(self, x: ArrayLike) -> ArrayLike:
-        """Define log of probability for LJ-13 potential.
-    
-        Args:
-            x: Array to evaluate the log of target distribution.
-    
-        Returns:
-            Log of target distribution evaluated at provided samples.
-            (squeeze needed for auto grad operations.)
-        """
-        # jax.jit(jax.vmap(-lj_energy(x, self.epsilon, self.sigma)))
-        return -lj_energy(x, self.epsilon, self.sigma)
+    """Centered, harmonically confined 13-particle Lennard-Jones target."""
 
+    dim = 36
+
+    def __init__(self, epsilon: float, sigma: float, kappa: float = 1.0):
+        if epsilon <= 0 or sigma <= 0 or kappa <= 0:
+            raise ValueError("epsilon, sigma, and kappa must be positive")
+        self.epsilon = epsilon
+        self.sigma = sigma
+        self.kappa = kappa
+
+    @staticmethod
+    def to_particle_coordinates(z: ArrayLike) -> ArrayLike:
+        """Map reduced coordinates (..., 36) to particles (..., 13, 3)."""
+        z = jnp.asarray(z)
+        if z.shape[-1] != 36:
+            raise ValueError("LJ-13 expects 36 reduced coordinates")
+        z = z.reshape(z.shape[:-1] + (12, 3))
+        return jnp.einsum("ij,...jk->...ik", LJ13_BASIS, z)
+
+    @staticmethod
+    def from_particle_coordinates(x: ArrayLike) -> ArrayLike:
+        """Map particle positions to reduced coordinates, discarding translation."""
+        x = jnp.asarray(x)
+        if x.shape[-2:] != (13, 3):
+            raise ValueError("Expected particle coordinates (..., 13, 3)")
+        z = jnp.einsum("ij,...ik->...jk", LJ13_BASIS, x)
+        return z.reshape(x.shape[:-2] + (36,))
+
+    def log_target(self, z: ArrayLike) -> ArrayLike:
+        """Evaluate the intrinsic confined LJ-13 log density."""
+        z = jnp.asarray(z)
+        x = self.to_particle_coordinates(z)
+        flat_x = x.reshape((-1, 13, 3))
+        pair_energy = jax.vmap(
+            lambda particles: lj_energy(
+                particles, self.epsilon, self.sigma
+            )
+        )(flat_x)
+        confinement = 0.5 * self.kappa * jnp.sum(z**2, axis=-1)
+        return -pair_energy.reshape(z.shape[:-1]) - confinement
 
 def build_density_class(target: str):
     """Build density class for a given target.
@@ -405,6 +453,6 @@ def build_density_class(target: str):
         # Lennard-Jones potential for 13 particles
         epsilon = 1.0
         sigma = 1.0
-        return LJ_13(epsilon, sigma)
+        return LJ_13(epsilon, sigma, kappa=1.0)
     else:
         raise ValueError
