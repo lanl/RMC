@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from rmc.modules.svgd import SVGD
+from rmc.modules.svgd import SVGD, svgd_kernel_pure
 
 
 class GaussianTarget:
@@ -42,7 +42,7 @@ def test_svgd_gradient_history():
     _, x2 = sampler.step(key, x1)
     h1 = sampler.historical_grad.copy()
 
-    kxy, dxkxy = sampler.svgd_kernel(x1)
+    kxy, dxkxy, kpar = svgd_kernel_pure(x1, sampler.kpar, sampler.kpar0)
     g1 = (kxy @ (-x1) + dxkxy) / x1.shape[0]
 
     expected_h1 = alpha * h0 + (1 - alpha) * g1**2
