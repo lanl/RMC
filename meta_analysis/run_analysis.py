@@ -1,5 +1,6 @@
 import os, sys
 import numpy as np
+import json
 from functools import partial
 from typing import Dict
 
@@ -26,6 +27,7 @@ from rmc import (
     SVGD
 )
 
+from rmc.metrics.evaluation_counts import get_evaluation_counts
 
 def build_initial_distribution(mean0: float, std0: float, dim: int):
     """Build the initial distribution for sampling."""
@@ -97,6 +99,12 @@ def construct_sampling_object_and_override_conf(method: str, sampler_config: Dic
 
     return smp_obj
 
+def save_eval_counts(path, tgt, countdict):
+    # Save to file
+    fname = path / f"counts_{tgt}.json"
+    with open(fname, "w") as f:
+        json.dump(countdict, f, indent=3)
+
 
 def main():
     config_path = sys.argv[1] if len(sys.argv) > 1 else "config.json"
@@ -160,6 +168,9 @@ def main():
             print(f"Collected samples: {samples.shape}")
             os.makedirs(smp_conf["root_path"], exist_ok=True)
             np.save(smp_conf["root_path"] / f"samples_{tgt}.npy", samples)
+            evalcounts = get_evaluation_counts(smp_obj)
+            save_eval_counts(smp_conf["root_path"], tgt, evalcounts)
+
 
 
 if __name__ == "__main__":
