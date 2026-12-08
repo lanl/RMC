@@ -38,5 +38,5 @@ def test_hmc_evaluation_counts():
 
     assert sampler.evaluation_counts == {
         "density": 2 * chains * iterations,
-        "gradient": (leapfrog_steps + 1) * chains * iterations,
+        "gradient": chains + (leapfrog_steps + 1) * chains * iterations,
     }

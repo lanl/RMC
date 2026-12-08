@@ -234,6 +234,7 @@ class HMC(Sampler):
         accept = accept_Metropolis(subkey2, self.Eold, self.Enew)
         self.q_ = accept * self.q_ + (1 - accept) * q_old
         self.p_rn_ = accept * self.p_rn_ + (1 - accept) * p_rn_old
+        self.evaluation_counts["gradient"] += q_old.shape[0]
         self.q_der_ = accept * self.q_der_ + (1 - accept) * (-self.D_cl.der_log_target_proposal(q_old, self.tempering))
         self.acceptances = self.acceptances + accept.sum()
         self.mean_acc = accept.mean()
