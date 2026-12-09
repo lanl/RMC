@@ -189,8 +189,8 @@ class LiouvilleFlow(nnx.Module):
             dutlt = self.evaluate_dutlogtarget(x, t)
 
         # weights
-        w = jnp.exp(logw)
-        dutlt_mean = jnp.mean(dutlt * w / w.sum())
+        w = jax.nn.softmax(logw)
+        dutlt_mean = jnp.sum(dutlt * w)
 
         return dutlt_mean
 
@@ -426,7 +426,7 @@ class LiouvilleFlow(nnx.Module):
                 print(f"Sampling at --> t: {t:>1.6f}")
                 print(f"mean velocity --> {velocity.mean():>1.2e}")
                 # Advance metrics
-                dlogz = -dutlt_mean
+                dlogz = dutlt_mean
                 logz = logz + dlogz * (t - tprev)
                 # Store path
                 xpath.append(x)
