@@ -904,7 +904,8 @@ python -m pytest \
   rmc/test/test_observables.py \
   rmc/test/test_modes.py \
   rmc/test/test_scores.py \
-  rmc/test/test_density.py -q
+  rmc/test/test_density.py \
+  rmc/test/test_particles.py -q
 ```
 
 Validation includes analytical examples, numerical comparisons, permutation invariance, input validation, and relevant JAX compilation checks.
@@ -1193,3 +1194,207 @@ density counter.
 
 The estimator of Z is unbiased under the stated path-measure assumptions,
 while its logarithm generally has finite-sample bias.
+
+---
+
+## Particle-Specific Distributional Metrics
+
+**Module:** `rmc.metrics.particles`
+
+```python
+interparticle_distances(samples, to_particle_coordinates)
+interparticle_wasserstein(
+    samples, reference_samples, to_particle_coordinates, p=2.0
+)
+interparticle_tv(
+    samples, reference_samples, to_particle_coordinates, bin_edges
+)
+geometric_wasserstein(
+    samples, reference_samples, to_particle_coordinates,
+    p=2.0, alignment="exact", max_alignment_iterations=20
+)
+```
+
+### Coordinate representation
+
+The DW-4 and LJ-13 targets use reduced coordinates on the
+zero-center-of-mass subspace. The supplied `to_particle_coordinates`
+callable maps reduced samples of shape `(N, D)` to physical particle
+configurations of shape `(N, n, d)`.
+
+| Target | Particles $n$ | Spatial dimension $d$ | Reduced dimension $D$ |
+|---|---:|---:|---:|
+| DW-4 | 4 | 2 | 6 |
+| LJ-13 | 13 | 3 | 36 |
+
+The transformation is performed internally by each metric.
+The metrics do not depend on a particular target class.
+
+### Interparticle-distance metrics
+
+For a configuration $X=(x_1,\ldots,x_n)$, define the unordered
+pairwise distances
+
+$$
+r_{ij}(X)=\|x_i-x_j\|_2,\qquad i<j.
+$$
+
+`interparticle_distances` returns these distances separately for each
+configuration, with shape `(N, n*(n-1)//2)`.
+
+Let $m=\binom n2$. The pooled empirical distance distribution is
+
+$$
+\widehat\mu_r=
+\frac{1}{Nm}\sum_{k=1}^N\sum_{i<j}
+\delta_{r_{ij}(X^{(k)})},
+$$
+
+with $\widehat\nu_r$ defined analogously for reference samples.
+
+The interparticle-distance Wasserstein metric is
+
+$$
+W_{p,\mathrm{dist}}=W_p(\widehat\mu_r,\widehat\nu_r).
+$$
+
+The implementation reuses the exact one-dimensional Wasserstein
+solver in `rmc.metrics.wasserstein`.
+
+For common histogram bins $B_1,\ldots,B_K$, the interparticle-distance
+total variation is
+
+$$
+\mathrm{TV}_{\mathrm{dist}}
+=\frac12\sum_{b=1}^K
+|\widehat\mu_r(B_b)-\widehat\nu_r(B_b)|.
+$$
+
+Bin edges must be strictly increasing and cover all observed distances.
+The partition must be fixed across sampler comparisons.
+Both diagnostics are invariant to particle permutations and rigid
+spatial transformations, but pooling discards within-configuration
+dependence between distances.
+
+### Geometric Wasserstein distance
+
+For centered particle configurations, define
+
+$$
+d_G(X,Y)=
+\min_{P\in S_n,\ R\in O(d)}
+\|X-PYR\|_F,
+$$
+
+where $P$ is a particle permutation matrix and $R$ is an orthogonal
+transformation. For equally weighted empirical measures of equal size,
+
+$$
+W_{p,G}=
+\left[
+\min_{\pi\in S_N}
+\frac1N\sum_{k=1}^N
+d_G(X^{(k)},Y^{(\pi(k))})^p
+\right]^{1/p}.
+$$
+
+The outer optimal transport problem is solved using
+`scipy.optimize.linear_sum_assignment`.
+
+With `alignment="exact"`, the inner problem enumerates all particle
+permutations and solves the orthogonal Procrustes problem for each.
+If $(PY)^\top X=U\Sigma V^\top$, an optimal transformation is
+$R=UV^\top$.
+
+With `alignment="approximate"`, correspondence is initialized by
+linear assignment between sorted particle-distance signatures.
+The algorithm then alternates between Procrustes alignment and
+particle assignment until the permutation is unchanged or the
+iteration limit is reached. Alignment is performed in both
+directions, retaining the smaller residual to ensure symmetry.
+
+### Parameters
+
+| Parameter | Description |
+|---|---|
+| `samples` | Reduced-coordinate samples, shape `(N, D)` |
+| `reference_samples` | Reference samples with matching shape |
+| `to_particle_coordinates` | Callable mapping `(N, D)` to `(N, n, d)` |
+| `p` | Finite Wasserstein order, at least 1; default 2 |
+| `bin_edges` | Common, strictly increasing histogram bin edges |
+| `alignment` | `"exact"` or `"approximate"`; default `"exact"` |
+| `max_alignment_iterations` | Positive iteration limit; default 20 |
+
+### Numerical properties
+
+- Both sample collections must have matching shapes.
+- Nonfinite samples and transformed coordinates are rejected.
+- Wasserstein distances include the $p$-th root.
+- Histogram TV lies in $[0,1]$.
+- Geometric alignment assumes centered configurations and identifies
+  reflections as well as rotations.
+- Exact geometric Wasserstein is a metric on the symmetry quotient
+  space and a pseudometric on the original configuration space.
+- Exact alignment is restricted to at most six particles; use
+  exact alignment for DW-4 and approximate alignment for LJ-13.
+- Approximate alignment gives an upper bound on the exact geometric
+  discrepancy, up to numerical precision, but need not satisfy the
+  triangle inequality or exact symmetry invariance in degenerate cases.
+- Geometric Wasserstein requires $N^2$ configuration alignments and
+  $O(N^2)$ cost-matrix storage. Exact alignment additionally requires
+  $n!$ Procrustes solves per configuration pair.
+- The public functions use host-side computations and are not directly
+  JAX-JIT-compatible.
+- No target log-density or gradient evaluations are required.
+
+Record the histogram partition, Wasserstein order, alignment method,
+iteration limit, and any subsampling protocol in benchmark configurations.
+Exact and approximate geometric discrepancies should be distinguished
+when reporting results.
+
+### Example
+
+```python
+import numpy as np
+from rmc.metrics.particles import (
+    interparticle_wasserstein, interparticle_tv, geometric_wasserstein,
+)
+
+transform = target.to_particle_coordinates
+distance_w2 = interparticle_wasserstein(
+    samples, reference_samples, transform
+)
+# Illustrative bins; fix the partition across sampler comparisons.
+bin_edges = np.r_[np.linspace(0.0, 10.0, 101), np.inf]
+distance_tv = interparticle_tv(
+    samples, reference_samples, transform, bin_edges
+)
+geometric_w2 = geometric_wasserstein(
+    samples, reference_samples, transform,
+    alignment="exact",  # Use "approximate" for LJ-13.
+)
+```
+
+### Validation
+
+Tests in `rmc/test/test_particles.py` cover analytical examples,
+symmetry invariance, exact and approximate alignment comparisons,
+input validation, and integration with the DW-4 and LJ-13 transforms.
+
+### References
+
+- Akhound-Sadegh et al. (2024), *Iterated Denoising Energy Matching
+  for Sampling from Boltzmann Densities*.
+  https://proceedings.mlr.press/v235/akhound-sadegh24a.html
+- He et al. (2025), *Training Neural Samplers with Reverse Diffusive
+  KL Divergence*. https://proceedings.mlr.press/v258/he25a.html
+- *Feynman-Kac Correctors in Diffusion: Annealing, Guidance, and
+  Product of Experts*.
+  https://openreview.net/pdf/d57f7a0ec24450693878073be06e0e0ca926c4eb.pdf
+- Havens et al. (2025), *Adjoint Sampling: Highly Scalable Diffusion
+  Samplers via Adjoint Matching*.
+  https://proceedings.mlr.press/v267/havens25a.html
+
+These references provide precedent for particle-specific diagnostics.
+The approximate alignment algorithm is our chosen implementation,
+not an exact reproduction of a published estimator.
