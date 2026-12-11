@@ -1,0 +1,6 @@
+{
+   "targets": ["iso_10D"],
+   "method": "hmc",
+   "path_configs": "hmc/configs/",
+   "path_out": "hmc/out/"
+}

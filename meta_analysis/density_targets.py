@@ -30,6 +30,8 @@ class NormND(BaseLogDensity):
             mean: Mean of the normal distribution.
             cov: Covariance matrix.
         """
+        self.d = mean.shape[-1]  # Dimension of the distribution
+        self.dim = self.d # For compatibility
         self.nD_distribution = PackedMultivariateNormal(mean, cov)
 
 
@@ -66,6 +68,7 @@ class NormMix2D(BaseLogDensity):
         """
         self.nmix = weights.shape[-1]  # Number of elements in the mix
         self.d = means.shape[-1]  # Dimension of the distribution
+        self.dim = self.d # For compatibility
         self.means = means
 
         self.sigma2 = sigma2

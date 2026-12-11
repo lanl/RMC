@@ -1,0 +1,6 @@
+{
+   "targets": ["iso_10D"],
+   "method": "lfis",
+   "path_configs": "lfis/configs/",
+   "path_out": "lfis/out/"
+}
