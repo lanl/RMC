@@ -493,7 +493,7 @@ class SMC(Sampler):
             print(f"!Resampled at tStep = {self.itnum:>5d}; logZ = {self.logZ:>15.10f}")
 
         # Advance sample via HMC
-        samples = prev_samples
+        samples = self.hmc_.q_
         # Mutate at the destination temperature of the weight update.
         self.hmc_.tempering = beta_next
         for i in range(self.numsteps):
