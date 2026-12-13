@@ -468,10 +468,7 @@ class SMC(Sampler):
 
     def post_initialization(self, key: ArrayLike, samples: ArrayLike) -> ArrayLike:
         """Perform random initialization of required state variables."""
-        # Initialize HMC state
-        self.hmc_.q_ = samples.copy()
-        self.hmc_.first_derivative = True
-        return key
+        return self.hmc_.post_initialization(key, samples)
 
     def step(
         self,
