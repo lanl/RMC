@@ -64,9 +64,10 @@ def reference_log_weights(sampler, paths):
 
     log_target = jax.vmap(sampler.Dcl.log_target)(terminal)
 
-    # Preserve the existing PIS normalization convention.
+    # Normalized Brownian terminal log-density.
     log_reference = (
         -jnp.sum(terminal**2, axis=-1) / (2.0 * sampler.TT)
+        - 0.5 * sampler.d * jnp.log(2.0 * jnp.pi * sampler.TT)
     )
 
     result = log_target - log_reference
@@ -142,4 +143,66 @@ def test_particlewise_importance_weights(nsamples, dim, control):
         expected,
         rtol=1e-5,
         atol=1e-6,
+    )
+
+
+class BrownianTerminalTarget:
+    def __init__(self, terminal_time, log_z):
+        self.terminal_time = terminal_time
+        self.log_z = log_z
+
+    def log_target(self, x):
+        dim = x.shape[-1]
+        return (
+            -jnp.sum(x**2) / (2.0 * self.terminal_time)
+            - 0.5 * dim * jnp.log(2.0 * jnp.pi * self.terminal_time)
+            + self.log_z
+        )
+
+
+@pytest.mark.parametrize("dim", [1, 2, 3])
+@pytest.mark.parametrize("terminal_time", [0.25, 0.5, 1.0])
+@pytest.mark.parametrize("log_z", [-0.8, 0.0, 1.3])
+def test_zero_control_absolute_normalization(
+    dim, terminal_time, log_z
+):
+    sampler = make_sampler(dim, "zero")
+    sampler.TT = terminal_time
+    sampler.h = terminal_time / sampler.T
+    sampler.hsqrt = jnp.sqrt(sampler.h)
+    sampler.Dcl = BrownianTerminalTarget(
+        terminal_time, log_z
+    )
+
+    nsamples = 8
+    key = jax.random.PRNGKey(2026)
+
+    paths, weights = PathIntegralSampler.sample(
+        sampler, nsamples, key
+    )
+
+    assert weights.shape == (nsamples,)
+    assert len(paths) == sampler.T + 1
+
+    assert np.all(np.isfinite(np.asarray(weights)))
+    assert np.all(np.asarray(weights) > 0)
+
+    assert sampler.evaluation_counts["sampling"] == {
+        "density": nsamples,
+        "gradient": 0,
+        "hvp": 0,
+    }
+
+    np.testing.assert_allclose(
+        jnp.log(weights),
+        log_z,
+        rtol=0,
+        atol=2e-6,
+    )
+
+    np.testing.assert_allclose(
+        jnp.log(jnp.mean(weights)),
+        log_z,
+        rtol=0,
+        atol=2e-6,
     )

@@ -198,7 +198,10 @@ class PathIntegralSampler(nnx.Module):
             # Store path
             xpath.append(x)
 
-        log_mu0_T = -jnp.sum(x**2, axis=-1) / 2.0 / self.TT
+        log_mu0_T = (
+            -jnp.sum(x**2, axis=-1) / (2.0 * self.TT)
+            - 0.5 * self.d * jnp.log(2.0 * jnp.pi * self.TT)
+        )
         log_mu_T = jax.vmap(self.Dcl.log_target)(x)
 
         y = y + log_mu0_T - log_mu_T
