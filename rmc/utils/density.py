@@ -239,9 +239,10 @@ class LogDensityPosterior(BaseLogDensity):
     def log_target(self, x: RealArray) -> RealArray:
         """Definition of log-target density function.
 
-        This uses likelihood as the target.
+        The terminal target is the unnormalized posterior,
+        including both the prior and likelihood.
         """
-        return self.log_likelihood(x)
+        return self.log_likelihood(x) + self.log_prior(x)
 
     def log_target_proposal(self, x: RealArray, tempering: Optional[RealArray] = None) -> RealArray:
         r"""Definition of the logarithm of the type 2 target proposal density

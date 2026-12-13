@@ -245,7 +245,7 @@ def test_explicit_density_classes_preserved(kind):
             - jax.vmap(density.log_initial)(x)
         )
     else:
-        expected_dt = dtau * jax.vmap(density.log_target)(x)
+        expected_dt = dtau * jax.vmap(density.log_likelihood)(x)
 
     np.testing.assert_allclose(
         sampler.evaluate_score(x, t),

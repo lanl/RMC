@@ -196,7 +196,9 @@ class LiouvilleFlow(nnx.Module):
             log_initial = self.Dcl.log_initial(x)
             log_target = self.Dcl.log_target(x)
             dutlt = dtau * (log_target - log_initial)
-        else:  # Density or Posterior == type 2
+        elif isinstance(self.Dcl, LogDensityPosterior):
+            dutlt = dtau * self.Dcl.log_likelihood(x)
+        else:
             log_target = self.Dcl.log_target(x)
             dutlt = dtau * log_target
 

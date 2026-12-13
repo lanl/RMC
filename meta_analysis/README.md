@@ -126,3 +126,29 @@ outputs generated under that convention should be
 regenerated before comparative evaluation.
 
 Explicitly tempered geometric paths are unchanged.
+
+## Bayesian posterior density semantics
+
+For LogDensityPosterior, log_target evaluates the full
+unnormalized posterior log-density, including both the
+prior and likelihood.
+
+The log_likelihood method evaluates only the likelihood.
+Explicit posterior tempering scales the log-likelihood
+while preserving the full log-prior. LFIS uses the
+log-likelihood directly in its temporal derivative.
+
+Before the correction in issue #27, PIS and DDS training
+objectives and importance weights omitted the prior for
+posterior targets. Affected models require retraining
+and their sampling results require regeneration.
+
+Historical ROU posterior importance weights and dependent
+resampling or training are also affected.
+
+Posterior log-density metrics computed under the old
+convention require recomputation, including for methods
+whose sampling objectives were already correct.
+
+The likelihood definitions and explicitly tempered
+posterior paths are unchanged.
