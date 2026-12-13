@@ -5,6 +5,7 @@ import numpy as np
 import json
 
 from pathlib import Path
+from numbers import Integral
 
 import jax
 import jax.numpy as jnp
@@ -35,20 +36,35 @@ from io_utils import (
 from density_targets import (
     build_density_class,
     NormND,
+    NormMix2D,
+    FunnelDensity,
 )
 
-def generate_reference_samples(target_density: BaseLogDensity, nsamples: int, seed = 0):
-    key = jax.random.key(seed)
-    shape = (nsamples,)
-    ref_samples = None
+REFERENCE_STREAM_TAG = 0x524546
 
-    if isinstance(target_density, NormND):
-        ref_samples = target_density.nD_distribution.rvs(key, shape)
 
-    if ref_samples is None:
-        raise NotImplementedError
-    
-    return ref_samples
+def generate_reference_samples(
+    target_density: BaseLogDensity, nsamples: int, seed=0
+):
+    """Generate a reproducible direct iid target reference ensemble."""
+    if (
+        isinstance(nsamples, bool)
+        or not isinstance(nsamples, Integral)
+        or nsamples <= 0
+    ):
+        raise ValueError("Reference sample count must be a positive integer.")
+
+    if not isinstance(target_density, (NormND, NormMix2D, FunnelDensity)):
+        raise NotImplementedError(
+            f'No direct iid reference sampler for {type(target_density).__name__}.'
+        )
+
+    key = jax.random.fold_in(
+        jax.random.key(seed), REFERENCE_STREAM_TAG
+    )
+
+    return target_density.sample_target(key, int(nsamples))
+
 
 def compute_metrics(samples: jax.Array, reference_samples: jax.Array):
     # Compare first and raw second moments.
@@ -145,7 +161,10 @@ def main():
 
         # Compute set of metrics
         nsamples = samples.shape[0]
-        reference_samples = generate_reference_samples(Dcl, nsamples)
+        reference_seed = smp_conf.get('reference_seed', 0)
+        reference_samples = generate_reference_samples(
+            Dcl, nsamples, seed=reference_seed
+        )
         print(f"Shape of samples generated: {reference_samples.shape}")
         # Compute metrics that need reference samples
         evalmetrics = compute_metrics(samples, reference_samples)

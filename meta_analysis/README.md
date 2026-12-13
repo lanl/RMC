@@ -183,3 +183,47 @@ Historical ordinary-density SMC runs using the old power
 tempering convention require regeneration. Existing
 explicit density-path and posterior runs are unaffected
 by this correction.
+
+## Direct iid reference ensembles
+
+Direct iid reference sampling is available for the
+following benchmark targets:
+
+- iso_10D
+- aniso_10D
+- funnel
+- gmm_2D_9
+
+Gaussian references use the packed target distribution.
+Funnel references use the conditional Gaussian
+construction with the target's first-coordinate standard
+deviation. Gaussian mixture references use categorical
+probabilities determined by the effective logweights,
+including the density's epsilon adjustment.
+
+The target density definitions and normalizers are
+unchanged. Direct sampling from an unnormalized mixture
+uses its normalized component probabilities.
+
+The metric pipeline generates the same number of
+reference particles as the actual saved terminal ensemble.
+
+The optional sampler configuration field reference_seed
+controls reference generation and defaults to zero.
+Reference keys use a dedicated fold_in stream tag.
+Funnel and mixture samplers split independent subkeys
+for their constituent random draws.
+
+Identical target parameters, sample counts, reference
+seeds, and numerical environments reproduce the same
+reference ensemble across sampling methods.
+
+Historical Gaussian reference realizations differ under
+the new domain-separated key convention. Reference-
+dependent metric values should be recomputed when
+combining historical and new benchmark results.
+
+Direct iid reference generation is not currently
+implemented for logistic regression, DW-4, or LJ-13.
+Unsupported targets raise NotImplementedError rather
+than substituting approximate reference ensembles.

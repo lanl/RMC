@@ -48,6 +48,11 @@ class NormND(BaseLogDensity):
         return self.nD_distribution.log_pdf(x).squeeze()
 
 
+    def sample_target(self, key, nsamples: int):
+        """Draw direct iid samples from the Gaussian target."""
+        return self.nD_distribution.rvs(key, (nsamples,))
+
+
 class NormMix2D(BaseLogDensity):
     """Definition of density class for mixture of 2D normal
     distributions."""
@@ -116,6 +121,18 @@ class NormMix2D(BaseLogDensity):
             )
             - self.lognmix
         ).squeeze()
+
+
+    def sample_target(self, key, nsamples: int):
+        """Draw direct iid samples from the normalized mixture."""
+        key_mode, key_noise = jax.random.split(key)
+        indices = jax.random.categorical(
+            key_mode, self.logweights, shape=(nsamples,)
+        )
+        noise = jax.random.normal(
+            key_noise, (nsamples, self.dim)
+        )
+        return self.means[indices] + jnp.sqrt(self.sigma2) * noise
 
 
 class LogisticRegDensity(LinearRegressionDensity):
@@ -196,6 +213,19 @@ class FunnelDensity(LogDensityPath):
             - 0.5 * jnp.sum(x[..., 1:] ** 2 / jnp.exp(x[..., :1]), axis=-1, keepdims=True)
         )
         return lt.squeeze()
+
+
+    def sample_target(self, key, nsamples: int):
+        """Draw direct iid samples from the funnel target."""
+        key0, key_rest = jax.random.split(key)
+        x0 = self.x0_stddev * jax.random.normal(
+            key0, (nsamples, 1)
+        )
+        zrest = jax.random.normal(
+            key_rest, (nsamples, self.dim - 1)
+        )
+        xrest = jnp.exp(0.5 * x0) * zrest
+        return jnp.concatenate((x0, xrest), axis=-1)
 
 
 def build_Neal_funnel_density():
