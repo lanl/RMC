@@ -106,6 +106,77 @@ def save_eval_counts(path, tgt, countdict):
         json.dump(countdict, f, indent=3)
 
 
+
+NORMALIZATION_METADATA = {
+    "smc": ("ratio", "sequential_importance_sampling"),
+    "lfis": ("ratio", "thermodynamic_integration"),
+    "pis": ("absolute", "path_importance_sampling"),
+    "dds": ("absolute", "path_importance_sampling"),
+}
+
+
+def validate_sampling_diagnostics(method, samples, log_weights, sampler):
+    """Validate terminal diagnostics before writing sampling artifacts."""
+    if method not in NORMALIZATION_METADATA:
+        return None, None
+
+    if log_weights is None:
+        raise ValueError(f"{method}: missing terminal log-weights")
+
+    weights = np.asarray(log_weights)
+
+    if weights.shape != (samples.shape[0],):
+        raise ValueError(
+            f"{method}: expected one log-weight per terminal particle; "
+            f"got shape {weights.shape}"
+        )
+
+    if np.any(np.isnan(weights) | np.isposinf(weights)):
+        raise ValueError(f"{method}: log-weights contain NaN or +inf")
+
+    if not np.any(np.isfinite(weights)):
+        raise ValueError(f"{method}: log-weights have zero total mass")
+
+    estimate = getattr(sampler, "log_z_estimate", None)
+
+    if estimate is None:
+        raise ValueError(f"{method}: missing log-normalizer estimate")
+
+    estimate = np.asarray(estimate)
+
+    if estimate.ndim != 0 or not np.isfinite(estimate):
+        raise ValueError(
+            f"{method}: log-normalizer estimate must be a finite scalar"
+        )
+
+    estimate_type, estimator = NORMALIZATION_METADATA[method]
+
+    normalization = {
+        "log_z_estimate": float(estimate),
+        "estimate_type": estimate_type,
+        "estimator": estimator,
+    }
+
+    return weights, normalization
+
+
+def save_sampling_diagnostics(path, tgt, log_weights, normalization):
+    """Persist diagnostics or remove stale optional artifacts."""
+    weights_path = path / f"log_weights_{tgt}.npy"
+    normalization_path = path / f"normalization_{tgt}.json"
+
+    if log_weights is None:
+        weights_path.unlink(missing_ok=True)
+    else:
+        np.save(weights_path, log_weights)
+
+    if normalization is None:
+        normalization_path.unlink(missing_ok=True)
+    else:
+        with normalization_path.open("w") as f:
+            json.dump(normalization, f, indent=3, allow_nan=False)
+
+
 def main():
     config_path = sys.argv[1] if len(sys.argv) > 1 else "config.json"
 
@@ -138,32 +209,59 @@ def main():
 
         # Run sampler
         samples = None
+        log_weights = None
+
         if config.method in ("hmc", "smc", "svgd"):
             samples = np.array(smp_obj.sample())
+
+            if config.method == "smc":
+                log_weights = smp_obj.logw
+
         elif config.method == "lfis":
             key = jax.random.PRNGKey(smp_conf["seed"])
             key, subkey = jax.random.split(key)
             withw = True
-            particle_path_, _, _ = smp_obj.sample(smp_conf["nsamples"], withw, subkey)
-            samples = np.array(particle_path_[-1])
-        elif config.method == "pis":
-            key = jax.random.PRNGKey(smp_conf["seed"])
-            key, subkey = jax.random.split(key)
-            particle_path_, _ = smp_obj.sample(smp_conf["nsamples"], subkey)
-            samples = np.array(particle_path_[-1])
-        elif config.method == "dds":
-            key = jax.random.PRNGKey(smp_conf["seed"])
-            key, subkey = jax.random.split(key)
-            particle_path_ = smp_obj.sample(smp_conf["nsamples"], subkey)
+
+            particle_path_, log_weights, _ = smp_obj.sample(
+                smp_conf["nsamples"], withw, subkey
+            )
             samples = np.array(particle_path_[-1])
 
-        # Save samples to output file
+        elif config.method in ("pis", "dds"):
+            key = jax.random.PRNGKey(smp_conf["seed"])
+            key, subkey = jax.random.split(key)
+
+            particle_path_, log_weights = smp_obj.sample(
+                smp_conf["nsamples"],
+                subkey,
+                return_log_weights=True,
+            )
+            samples = np.array(particle_path_[-1])
+
+        # Validate and save sampling artifacts
         if samples is not None:
+            log_weights, normalization = validate_sampling_diagnostics(
+                config.method, samples, log_weights, smp_obj
+            )
+
+            evalcounts = get_evaluation_counts(smp_obj)
+
             print(f"Collected samples: {samples.shape}")
             os.makedirs(smp_conf["root_path"], exist_ok=True)
-            np.save(smp_conf["root_path"] / f"samples_{tgt}.npy", samples)
-            evalcounts = get_evaluation_counts(smp_obj)
-            save_eval_counts(smp_conf["root_path"], tgt, evalcounts)
+
+            np.save(
+                smp_conf["root_path"] / f"samples_{tgt}.npy",
+                samples,
+            )
+
+            save_eval_counts(
+                smp_conf["root_path"], tgt, evalcounts
+            )
+
+            save_sampling_diagnostics(
+                smp_conf["root_path"], tgt,
+                log_weights, normalization,
+            )
 
 
 

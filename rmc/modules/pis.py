@@ -165,7 +165,12 @@ class PathIntegralSampler(nnx.Module):
         save_model(self.nnmodel, self.config["root_path"], f"nnx-state-pis")
         print("===================================================")
 
-    def sample(self, nsamples: int, subkey: ArrayLike):
+    def sample(
+        self,
+        nsamples: int,
+        subkey: ArrayLike,
+        return_log_weights: bool = False,
+    ):
         """Use trained Path Integral sampler model to sample from the target distribution.
 
         This involves sampling from the base distribution and propagating using the trained
@@ -174,9 +179,13 @@ class PathIntegralSampler(nnx.Module):
         Args:
             nsamples: Number of samples to generate and transport.
             subkey: JAX random generation.
+            return_log_weights: Return logarithmic rather than linear
+                importance weights when True.
 
         Returns:
-            Samples generated from the trained model.
+            Particle trajectories and particlewise importance weights.
+            Weights are linear by default and logarithmic when
+            return_log_weights is True.
         """
         x = jnp.zeros((nsamples, self.d))
         # Initialize y () to zero
@@ -208,7 +217,6 @@ class PathIntegralSampler(nnx.Module):
         log_mu_T = jax.vmap(self.Dcl.log_target)(x)
 
         y = y + log_mu0_T - log_mu_T
-        w = jnp.exp(-y)
         counts = self.evaluation_counts["sampling"]
         counts["density"] += nsamples
         if self.config["nn_type"] == "score":
@@ -216,4 +224,6 @@ class PathIntegralSampler(nnx.Module):
         self.log_z_estimate = nnx.data(
             jax.scipy.special.logsumexp(-y) - jnp.log(nsamples)
         )
-        return xpath, w
+        if return_log_weights:
+            return xpath, -y
+        return xpath, jnp.exp(-y)

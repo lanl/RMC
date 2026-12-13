@@ -63,6 +63,10 @@ class ClassicalSampler:
             qall=mutation_history
         )
 
+        if method == "smc":
+            self.logw = jnp.zeros(3)
+            self.log_z_estimate = jnp.array(0.0)
+
     def sample(self):
         self.calls += 1
         return self.terminal
@@ -73,6 +77,7 @@ class GenerativeSampler:
         self.method = method
         self.calls = 0
         self.train_calls = 0
+        self.log_z_estimate = jnp.array(0.0)
 
         terminal = terminal_cloud()
 
@@ -96,9 +101,13 @@ class GenerativeSampler:
             )
 
         if self.method == "pis":
+            if kwargs.get("return_log_weights", False):
+                return self.path, jnp.zeros(3)
             return self.path, jnp.ones(3)
 
         if self.method == "dds":
+            if kwargs.get("return_log_weights", False):
+                return self.path, jnp.zeros(3)
             return self.path
 
         raise ValueError(self.method)
@@ -344,6 +353,8 @@ def test_real_sampler_terminal_ensemble(
     assert counts == pipeline.get_evaluation_counts(sampler)
 
     if method == "hmc":
+        assert not (output / f"log_weights_{target}.npy").exists()
+        assert not (output / f"normalization_{target}.json").exists()
         assert len(sampler.qpath) == 0
         assert len(sampler.qall) == 3
 
@@ -359,6 +370,27 @@ def test_real_sampler_terminal_ensemble(
     else:
         np.testing.assert_array_equal(
             saved, np.asarray(sampler.hmc_.q_)
+        )
+
+        saved_weights = np.load(
+            output / f"log_weights_{target}.npy"
+        )
+        assert saved_weights.shape == (8,)
+        np.testing.assert_array_equal(
+            saved_weights, np.asarray(sampler.logw)
+        )
+
+        normalization = json.loads(
+            (output / f"normalization_{target}.json").read_text()
+        )
+        assert normalization["estimate_type"] == "ratio"
+        assert normalization["estimator"] == (
+            "sequential_importance_sampling"
+        )
+        np.testing.assert_allclose(
+            normalization["log_z_estimate"],
+            sampler.log_z_estimate,
+            atol=1e-6,
         )
 
         assert len(sampler.hmc_.qall) == 3 * numsteps

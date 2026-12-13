@@ -1,0 +1,102 @@
+# Meta-analysis
+
+The meta-analysis pipeline separates sampling from metric evaluation.
+
+## Sampling artifacts
+
+For each configured method and target, run_analysis.py writes
+the following files into the target-specific output directory.
+
+| File | Contents |
+|---|---|
+| samples_TARGET.npy | Terminal particles, shape (N, d) |
+| counts_TARGET.json | Target evaluation counts |
+| log_weights_TARGET.npy | Optional terminal log-weights, shape (N,) |
+| normalization_TARGET.json | Optional log-normalizer estimate and metadata |
+
+Terminal particles and log-weights share the same particle
+ordering. Log-weights retain their original additive offsets.
+The pipeline does not normalize weights or resample particles
+during persistence.
+
+## Supported diagnostics
+
+| Method | Log-weights | Normalization estimate |
+|---|---|---|
+| HMC | Not applicable | Not applicable |
+| SVGD | Not applicable | Not applicable |
+| SMC | Sequential importance weights | Log-ratio |
+| LFIS | Flow importance weights | Log-ratio |
+| PIS | Path importance weights | Absolute log-Z |
+| DDS | Path importance weights | Absolute log-Z |
+
+The normalization JSON file contains three fields:
+
+- log_z_estimate: finite scalar estimate.
+- estimate_type: either ratio or absolute.
+- estimator: identifier for the underlying estimator.
+
+Estimator identifiers are sequential_importance_sampling,
+thermodynamic_integration, and path_importance_sampling.
+
+SMC estimates include contributions accumulated at resampling
+events. The full normalization estimate cannot generally be
+reconstructed from the terminal log-weights alone.
+
+LFIS estimates use thermodynamic integration rather than
+the log-mean-exp of terminal log-weights.
+
+For PIS and DDS, the normalization estimate is the
+log-mean-exp of the returned logarithmic importance weights.
+
+For SMC and LFIS, the normalization ratio equals the absolute
+target log-normalizer when the initial density has unit
+normalizer and the intended target endpoint is reached.
+
+## Evaluation accounting
+
+The counts artifact preserves separate training, sampling,
+and total counts for target density, gradient, and
+Hessian-vector-product evaluations.
+
+Requesting DDS importance weights requires one additional
+target log-density evaluation per terminal particle.
+These evaluations are included in the sampling counts.
+
+PIS logarithmic weight output requires no additional target
+evaluations relative to its default linear-weight interface.
+
+## Diagnostic validation
+
+Weighted methods must provide one log-weight per terminal
+particle and a finite scalar normalization estimate.
+
+Negative-infinite log-weights represent zero weights and
+are permitted when at least one weight is finite.
+NaN, positive infinity, and zero total weight mass are rejected.
+
+Diagnostics are validated before new sampling artifacts
+are written. Successful unweighted runs remove stale
+weight and normalization files.
+
+Artifact writes are not transactional. Failed runs may
+leave artifacts from an earlier successful run.
+
+## Historical artifacts
+
+Historical HMC sample files containing leapfrog proposals
+rather than Metropolis-corrected terminal states should
+be regenerated.
+
+Historical weighted sampler outputs without importance-weight
+or normalization files generally do not contain sufficient
+information to reconstruct these diagnostics.
+
+## Metric interpretation
+
+Diagnostic persistence does not prescribe whether downstream
+distributional metrics should evaluate unweighted particles,
+weighted empirical measures, or resampled ensembles.
+
+Absolute normalization errors require compatible target
+and sampler density-normalization conventions.

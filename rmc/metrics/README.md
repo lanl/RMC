@@ -1209,9 +1209,19 @@ The estimate is calculated directly from log-weights, avoiding
 overflow and underflow associated with converting them to linear
 weights before computing the log-normalizer.
 
-The existing return signature is preserved: sample() returns
+The default return signature is preserved: sample() returns
 particle paths and linear importance weights. These linear weights
 remain subject to floating-point overflow and underflow.
+
+To obtain the original particlewise log-weights directly, use:
+
+    paths, log_weights = sampler.sample(
+        nsamples, key, return_log_weights=True
+    )
+
+This option avoids exponentiating the log-weights and preserves
+the generated trajectories, normalization estimate, and target
+evaluation counts for the same sampler state and random key.
 
 The attribute is initially None and is replaced after each completed
 sampling call. Reading it requires no additional target evaluations.
