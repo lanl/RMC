@@ -190,7 +190,11 @@ class PathIntegralSampler(nnx.Module):
             # print(f"In sample --> eta.shape: {eta.shape}")
             # print(f"In sample --> nneval.shape: {nneval.shape}")
             x = x + self.h * nneval + self.hsqrt * eta
-            y = y + self.h * jnp.sum(nneval**2, axis=-1) / 2.0 + self.hsqrt * eta @ nneval.T
+            y = (
+                y
+                + self.h * jnp.sum(nneval**2, axis=-1) / 2.0
+                + self.hsqrt * jnp.sum(eta * nneval, axis=-1)
+            )
             # Store path
             xpath.append(x)
 
