@@ -138,30 +138,24 @@ def main():
 
         # Run sampler
         samples = None
-        if config.method == "hmc":
-            smp_obj.sample()
-            samples = np.array(smp_obj.qpath)
-        elif config.method == "smc":
-            smp_obj.sample()
-            samples = np.array(smp_obj.hmc_.qall)
-        elif config.method == "svgd":
+        if config.method in ("hmc", "smc", "svgd"):
             samples = np.array(smp_obj.sample())
         elif config.method == "lfis":
             key = jax.random.PRNGKey(smp_conf["seed"])
             key, subkey = jax.random.split(key)
             withw = True
             particle_path_, _, _ = smp_obj.sample(smp_conf["nsamples"], withw, subkey)
-            samples = np.array(particle_path_)
+            samples = np.array(particle_path_[-1])
         elif config.method == "pis":
             key = jax.random.PRNGKey(smp_conf["seed"])
             key, subkey = jax.random.split(key)
             particle_path_, _ = smp_obj.sample(smp_conf["nsamples"], subkey)
-            samples = np.array(particle_path_)
+            samples = np.array(particle_path_[-1])
         elif config.method == "dds":
             key = jax.random.PRNGKey(smp_conf["seed"])
             key, subkey = jax.random.split(key)
             particle_path_ = smp_obj.sample(smp_conf["nsamples"], subkey)
-            samples = np.array(particle_path_)
+            samples = np.array(particle_path_[-1])
 
         # Save samples to output file
         if samples is not None:

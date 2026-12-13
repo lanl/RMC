@@ -9,5 +9,5 @@
    "mean0": 0.1,
    "std0": 0.5,
    "log_freq": 10,
-   "store_path": true
+   "store_path": false
 }
