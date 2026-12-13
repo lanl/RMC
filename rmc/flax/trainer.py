@@ -342,8 +342,10 @@ def train(
                 evaluation_callback(int(x.shape[0]))
             # print(f"Epoch: {epoch} --> In minibatch: Loss-train: {loss}")
 
-        if epoch > 0 and (
-            epoch % eval_every == 0 or epoch == train_epochs
+        completed_epochs = epoch + 1
+        if (
+            completed_epochs % eval_every == 0
+            or completed_epochs == train_epochs
         ):  # One training epoch has passed.
 
             # Log the training metrics.
@@ -372,21 +374,21 @@ def train(
                 # Print the averaged training loss so far.
                 if config["has_aux"]:
                     print(
-                        f"Epoch: {epoch:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, AuxLoss-train: {metrics_history['train_auxloss'][-1]:>10.7f}, lr: {lr:>9.8f}, Loss-test: {metrics_history['test_loss'][-1]:>13.10f}, AuxLoss-test: {metrics_history['test_auxloss'][-1]:>10.7f}"
+                        f"Epoch: {completed_epochs:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, AuxLoss-train: {metrics_history['train_auxloss'][-1]:>10.7f}, lr: {lr:>9.8f}, Loss-test: {metrics_history['test_loss'][-1]:>13.10f}, AuxLoss-test: {metrics_history['test_auxloss'][-1]:>10.7f}"
                     )
                 else:
                     print(
-                        f"Epoch: {epoch:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, lr: {lr:>9.8f}, Loss-test: {metrics_history['test_loss'][-1]:>13.10f}"
+                        f"Epoch: {completed_epochs:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, lr: {lr:>9.8f}, Loss-test: {metrics_history['test_loss'][-1]:>13.10f}"
                     )
             else:
                 # Print the averaged training loss so far.
                 if config["has_aux"]:
                     print(
-                        f"Epoch: {epoch:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, AuxLoss-train: {metrics_history['train_auxloss'][-1]:>10.7f}, lr: {lr:>9.8f}"
+                        f"Epoch: {completed_epochs:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, AuxLoss-train: {metrics_history['train_auxloss'][-1]:>10.7f}, lr: {lr:>9.8f}"
                     )
                 else:
                     print(
-                        f"Epoch: {epoch:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, lr: {lr:>9.8f}"
+                        f"Epoch: {completed_epochs:>5d}, Loss-train: {metrics_history['train_loss'][-1]:>13.10f}, lr: {lr:>9.8f}"
                     )
         if loss < best_loss:
             best_loss = loss
@@ -398,11 +400,11 @@ def train(
                 if metrics_history["train_auxloss"][-1] < config["max_loss"] or metrics_history[
                     "train_loss"
                 ][-1] < (config["max_loss"] / 10.0):
-                    print(f"Early stopping at epoch {epoch}: target loss reached")
+                    print(f"Early stopping at epoch {completed_epochs}: target loss reached")
                     break
             else:
                 if metrics_history["train_loss"][-1] < config["max_loss"]:
-                    print(f"Early stopping at epoch {epoch}: target loss reached")
+                    print(f"Early stopping at epoch {completed_epochs}: target loss reached")
                     break
 
             # adjust learning rate
