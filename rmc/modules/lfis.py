@@ -15,7 +15,11 @@ from flax import nnx
 from rmc.flax.blocks import MLP
 from rmc.flax.nn_config_dict import NNConfigDict
 from rmc.flax.trainer import load_model, save_model, train
-from rmc.utils.density import LogDensityPath, LogDensityPosterior
+from rmc.utils.density import (
+    GeometricDensityPath,
+    LogDensityPath,
+    LogDensityPosterior,
+)
 from rmc.utils.math_utils import divergence
 from rmc.utils.packed_distributions import PackedMultivariateNormal
 
@@ -62,33 +66,6 @@ class NN_LiouvilleFlow(nnx.Module):
             Divergence of velocity field at current samples.
         """
         return jax.vmap(divergence(self.nnlf))(x)
-
-
-class _LFISDensityPath(LogDensityPath):
-    """Geometric density path from an LFIS reference to a target."""
-
-    def __init__(self, target, initial):
-        self.target = target
-        self.initial = initial
-
-    def log_initial(self, x):
-        return self.initial.log_pdf(x).squeeze()
-
-    def log_target(self, x):
-        return self.target.log_target(x)
-
-    def der_log_target_proposal(self, x, tempering=None):
-        target_score = self.target.der_log_target_proposal(x, None)
-
-        if tempering is None:
-            return target_score
-
-        initial_score = jax.vmap(jax.grad(self.log_initial))(x)
-
-        return (
-            (1.0 - tempering) * initial_score
-            + tempering * target_score
-        )
 
 
 class LiouvilleFlow(nnx.Module):
@@ -144,7 +121,7 @@ class LiouvilleFlow(nnx.Module):
                 cov_base = jnp.eye(d).reshape((1, d, d))
                 initial = PackedMultivariateNormal(mean_base, cov_base)
 
-            self.Dcl = _LFISDensityPath(densitycl, initial)
+            self.Dcl = GeometricDensityPath(densitycl, initial)
             self.distribution0 = initial.rvs
 
         # Store schedule

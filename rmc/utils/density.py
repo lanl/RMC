@@ -176,6 +176,37 @@ class LogDensityPath(BaseLogDensity):
             return (1.0 - tempering) * der_loginitial(x) + tempering * der_logtarget(x)
 
 
+class GeometricDensityPath(LogDensityPath):
+    """Geometric path from a normalized reference to a target.
+
+    The reference must provide sampling and a differentiable
+    joint log-density with support suitable for the target.
+    """
+
+    def __init__(self, target, initial):
+        self.target = target
+        self.initial = initial
+
+    def log_initial(self, x):
+        return self.initial.log_pdf(x).squeeze()
+
+    def log_target(self, x):
+        return self.target.log_target(x)
+
+    def der_log_target_proposal(self, x, tempering=None):
+        target_score = self.target.der_log_target_proposal(x, None)
+
+        if tempering is None:
+            return target_score
+
+        initial_score = jax.vmap(jax.grad(self.log_initial))(x)
+
+        return (
+            (1.0 - tempering) * initial_score
+            + tempering * target_score
+        )
+
+
 class LogDensityPosterior(BaseLogDensity):
     r"""Abstract class defining methods for sampling from type 2 unnormalized
     density functions.

@@ -28,6 +28,8 @@ from rmc import (
 )
 
 from rmc.metrics.evaluation_counts import get_evaluation_counts
+from rmc.utils.density import LogDensityPath, LogDensityPosterior
+from rmc.utils.packed_distributions import PackedMultivariateNormal
 
 def build_initial_distribution(mean0: float, std0: float, dim: int):
     """Build the initial distribution for sampling."""
@@ -35,6 +37,24 @@ def build_initial_distribution(mean0: float, std0: float, dim: int):
     cov0_arr = jnp.diagflat((std0**2 * jnp.ones((dim,)))).reshape((1, dim, dim))
     initialdist = partial(jax.random.multivariate_normal, mean=mean0_arr, cov=cov0_arr)
     return initialdist
+
+def build_classical_reference(config):
+    """Build a normalized Gaussian reference for SMC or SVGD."""
+    mean = float(config.get('mean0', 0.0))
+    std = float(config.get('std0', 1.0))
+    dim = config['dim']
+
+    if not np.isfinite(mean) or not np.isfinite(std) or std <= 0:
+        raise ValueError(
+            'Gaussian reference requires a finite mean '
+            'and a finite positive standard deviation.'
+        )
+
+    return PackedMultivariateNormal(
+        mean * jnp.ones((1, dim)),
+        std**2 * jnp.eye(dim).reshape((1, dim, dim)),
+    )
+
 
 def construct_sampling_object_and_override_conf(method: str, sampler_config: Dict, Dcl: BaseLogDensity):
     overrides = {}
@@ -50,6 +70,10 @@ def construct_sampling_object_and_override_conf(method: str, sampler_config: Dic
         smp_obj = HMC(sampler_config)
     elif method == "smc":
         overrides["density_cl"] = Dcl
+        if not isinstance(Dcl, (LogDensityPath, LogDensityPosterior)):
+            overrides['initial_sampler_cl'] = build_classical_reference(
+                sampler_config
+            )
         overrides["sample_shape"] = tuple(sampler_config["sample_shape"])
         nsamples = sampler_config["nsamples"]
         T = sampler_config["T"]
@@ -64,6 +88,10 @@ def construct_sampling_object_and_override_conf(method: str, sampler_config: Dic
     elif method == "svgd":
         nsamples = sampler_config["nsamples"]
         overrides["density_cl"] = Dcl
+        if not isinstance(Dcl, (LogDensityPath, LogDensityPosterior)):
+            overrides['initial_sampler_cl'] = build_classical_reference(
+                sampler_config
+            )
         overrides["sample_shape"] = tuple(sampler_config["sample_shape"])
         # Override configuration
         sampler_config.update(overrides)

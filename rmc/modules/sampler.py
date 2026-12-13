@@ -10,7 +10,12 @@ import jax.numpy as jnp
 from jax.typing import ArrayLike
 
 from rmc.utils.config_dict import ConfigDict
-from rmc.utils.density import LogDensityPath, LogDensityPosterior
+from rmc.utils.density import (
+    BaseLogDensity,
+    GeometricDensityPath,
+    LogDensityPath,
+    LogDensityPosterior,
+)
 from rmc.utils.packed_distributions import BasePackedDistribution
 
 RealArray = ArrayLike
@@ -444,6 +449,19 @@ class SMC(Sampler):
             T: Number of tempering scales.
             config: Dictionary with sampler configuration parameters.
         """
+        density = config['density_cl']
+        if isinstance(density, BaseLogDensity) and not isinstance(
+            density, (LogDensityPath, LogDensityPosterior)
+        ):
+            initial = config.get('initial_sampler_cl')
+            if not isinstance(initial, BasePackedDistribution):
+                raise ValueError(
+                    'Ordinary-density SMC requires a normalized '
+                    'reference distribution with rvs and log_pdf.'
+                )
+            config = config.copy()
+            config['density_cl'] = GeometricDensityPath(density, initial)
+
         self.Nsamples = Nsamples
         super().__init__(config)
         self.numsteps = self.config["numsteps"]

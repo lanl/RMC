@@ -152,3 +152,34 @@ whose sampling objectives were already correct.
 
 The likelihood definitions and explicitly tempered
 posterior paths are unchanged.
+
+## Ordinary-density SMC and SVGD initialization
+
+For ordinary density targets, SMC and SVGD use a Gaussian
+initial distribution with mean mean0 in every coordinate
+and covariance std0 squared times the identity matrix.
+The defaults are mean0 = 0 and std0 = 1.
+
+Explicit density paths and Bayesian posterior targets
+continue to use their embedded initial distribution
+or prior, respectively.
+
+Ordinary-density SMC constructs a geometric density path
+between its normalized reference and the target.
+The same path is used for importance weighting and HMC
+mutation. Its implementation is shared with LFIS.
+
+At the library level, ordinary-density SMC requires
+initial_sampler_cl to be a packed reference distribution,
+rather than a sampling-only callable. The reference must
+provide a normalized, differentiable joint density with
+suitable support. Custom density objects defining their
+own tempering paths retain their existing behavior.
+
+SVGD uses the reference only for initialization and
+continues to evaluate the terminal target score directly.
+
+Historical ordinary-density SMC runs using the old power
+tempering convention require regeneration. Existing
+explicit density-path and posterior runs are unaffected
+by this correction.
