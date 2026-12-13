@@ -471,10 +471,12 @@ class SMC(Sampler):
         prev_samples: ArrayLike,
     ) -> Tuple[ArrayLike, ArrayLike]:
         """Compute one step of sampler."""
+        beta_current = self.tempering_fn(self.itnum)
+        beta_next = self.tempering_fn(self.itnum + 1)
         self.weight_density_evaluations += 2 * self.hmc_.q_.shape[0]
         dlogtw = (
-            self.D_cl.log_target_proposal(self.hmc_.q_, self.tempering_fn(self.itnum + 1))
-            - self.D_cl.log_target_proposal(self.hmc_.q_, self.tempering_fn(self.itnum))
+            self.D_cl.log_target_proposal(self.hmc_.q_, beta_next)
+            - self.D_cl.log_target_proposal(self.hmc_.q_, beta_current)
         ).squeeze()
         self.logw = self.logw + dlogtw
 
@@ -487,7 +489,8 @@ class SMC(Sampler):
 
         # Advance sample via HMC
         samples = prev_samples
-        self.hmc_.tempering = self.tempering  # Sync SMC and HMC tempering
+        # Mutate at the destination temperature of the weight update.
+        self.hmc_.tempering = beta_next
         for i in range(self.numsteps):
             key, samples = self.hmc_.step(key, samples)
 
