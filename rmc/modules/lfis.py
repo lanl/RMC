@@ -78,11 +78,12 @@ class _LFISDensityPath(LogDensityPath):
         return self.target.log_target(x)
 
     def der_log_target_proposal(self, x, tempering=None):
-        initial_score = jax.vmap(jax.grad(self.log_initial))(x)
         target_score = self.target.der_log_target_proposal(x, None)
 
         if tempering is None:
-            return initial_score + target_score
+            return target_score
+
+        initial_score = jax.vmap(jax.grad(self.log_initial))(x)
 
         return (
             (1.0 - tempering) * initial_score

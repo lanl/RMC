@@ -145,13 +145,13 @@ class LogDensityPath(BaseLogDensity):
 
         Args:
             x: Array of samples to evaluate target proposal.
-            tempering: Tempering factor (if used).
+            tempering: Tempering factor along the geometric path. None selects the terminal target.
 
         Returns:
             Array of evaluated type 1 log-target density proposal function.
         """
         if tempering is None:
-            return self.log_initial(x) + self.log_target(x)
+            return self.log_target(x)
         else:  # Evaluate using tempering function
             return (1.0 - tempering) * self.log_initial(x) + tempering * self.log_target(x)
 
@@ -163,7 +163,7 @@ class LogDensityPath(BaseLogDensity):
 
         Args:
             x: Array of samples to evaluate derivative of log-target proposal.
-            tempering: Tempering factor (if used).
+            tempering: Tempering factor along the geometric path. None selects the terminal target.
 
         Returns:
             Array of evaluated derivative of type 1 log-target proposal function.
@@ -171,7 +171,7 @@ class LogDensityPath(BaseLogDensity):
         der_loginitial = jax.vmap(jax.grad(self.log_initial))
         der_logtarget = jax.vmap(jax.grad(self.log_target))
         if tempering is None:
-            return der_loginitial(x) + der_logtarget(x)
+            return der_logtarget(x)
         else:
             return (1.0 - tempering) * der_loginitial(x) + tempering * der_logtarget(x)
 

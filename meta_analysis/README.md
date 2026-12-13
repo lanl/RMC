@@ -100,3 +100,29 @@ weighted empirical measures, or resampled ensembles.
 
 Absolute normalization errors require compatible target
 and sampler density-normalization conventions.
+
+## Terminal density semantics
+
+For geometric density paths, an omitted tempering argument
+or tempering=None selects the terminal target density and
+its spatial score.
+
+An explicit tempering parameter beta selects the geometric
+interpolation between the initial and terminal densities.
+In particular, beta=0 selects the initial density and
+beta=1 selects the terminal density.
+
+The initial distribution used to initialize a classical
+sampler does not introduce an additional factor into its
+stationary target density.
+
+Historical untempered HMC, RWMH, and SVGD runs using
+LogDensityPath before the correction in issue #26 may
+have used the product of the initial and terminal densities
+as their target.
+
+In particular, historical HMC and SVGD funnel benchmark
+outputs generated under that convention should be
+regenerated before comparative evaluation.
+
+Explicitly tempered geometric paths are unchanged.
