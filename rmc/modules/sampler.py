@@ -19,7 +19,8 @@ RealArray = ArrayLike
 class Sampler:
     """Base sampler class.
 
-    This class is the base class for all the sampling methods implemented.
+    This class is the base class for classical sampling methods.
+    Each instance supports a single invocation of sample().
     """
 
     def __init__(
@@ -32,6 +33,7 @@ class Sampler:
         """
         self.config = config
         self.itnum = 0
+        self._sampling_started = False
         self.maxiter = config["maxiter"]
 
         # Configure initial sampler
@@ -75,7 +77,19 @@ class Sampler:
         """Perform a single sampler step."""
 
     def sample(self):
-        """Initialize and run the sampling algorithm."""
+        """Initialize and run a single sampling run.
+
+        Create a new sampler instance for each additional run.
+        An unsuccessful run also consumes the instance.
+        """
+        if self._sampling_started:
+            raise RuntimeError(
+                "Sampler instances are single-use. "
+                "Create a new instance for another sampling run."
+            )
+
+        self._sampling_started = True
+
         key = jax.random.PRNGKey(self.config["seed"])
         key, subkey = jax.random.split(key)
         samples = self.draw_initial_sample(subkey)
