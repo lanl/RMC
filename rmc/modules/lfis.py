@@ -64,6 +64,32 @@ class NN_LiouvilleFlow(nnx.Module):
         return jax.vmap(divergence(self.nnlf))(x)
 
 
+class _LFISDensityPath(LogDensityPath):
+    """Geometric density path from an LFIS reference to a target."""
+
+    def __init__(self, target, initial):
+        self.target = target
+        self.initial = initial
+
+    def log_initial(self, x):
+        return self.initial.log_pdf(x).squeeze()
+
+    def log_target(self, x):
+        return self.target.log_target(x)
+
+    def der_log_target_proposal(self, x, tempering=None):
+        initial_score = jax.vmap(jax.grad(self.log_initial))(x)
+        target_score = self.target.der_log_target_proposal(x, None)
+
+        if tempering is None:
+            return initial_score + target_score
+
+        return (
+            (1.0 - tempering) * initial_score
+            + tempering * target_score
+        )
+
+
 class LiouvilleFlow(nnx.Module):
     """Definition of Liouville Flow (LF) class."""
 
@@ -107,12 +133,15 @@ class LiouvilleFlow(nnx.Module):
             # Use provided distribution
             # If not provided, use multivariate normal with zero mean and identity covariance
             if "dist0" in config.keys():
-                self.distribution0 = config["dist0"].rvs
+                initial = config["dist0"]
             else:
                 d = config["dim"]
                 mean_base = jnp.zeros(d).reshape((1, d))
                 cov_base = jnp.eye(d).reshape((1, d, d))
-                self.distribution0 = PackedMultivariateNormal(mean_base, cov_base).rvs
+                initial = PackedMultivariateNormal(mean_base, cov_base)
+
+            self.Dcl = _LFISDensityPath(densitycl, initial)
+            self.distribution0 = initial.rvs
 
         # Store schedule
         self.schedule = schedule
