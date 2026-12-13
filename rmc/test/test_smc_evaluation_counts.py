@@ -42,5 +42,5 @@ def test_smc_evaluation_counts():
 
     assert sampler.evaluation_counts == {
         "density": 2 * particles * iterations * (1 + mutations),
-        "gradient": particles + particles * iterations * mutations * (leapfrog_steps + 1),
+        "gradient": particles * iterations + particles * iterations * mutations * (leapfrog_steps + 1),
     }

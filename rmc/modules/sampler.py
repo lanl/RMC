@@ -169,6 +169,7 @@ class HMC(Sampler):
         # Flag to avoid extra computation of derivative
         # (true just in first dynamic step for first iter)
         self.first_derivative = True
+        self._gradient_tempering = None
         self.evaluation_counts = {"density": 0, "gradient": 0}
 
         # Store samples
@@ -183,6 +184,7 @@ class HMC(Sampler):
         """Perform random initialization of required state variables."""
         # Initialize state
         self.q_ = samples.copy()
+        self.first_derivative = True
         # Initialize step size randomly (if requested)
         if not self.fix_step_size:
             # Randomly initialize step size for updating Hamiltonian dynamics
@@ -296,12 +298,17 @@ class HMC(Sampler):
 
     def compute_leapfrog_step(self, numsteps: int = 1):
         """Advance state using leapfrog numerical discretization."""
-        if self.first_derivative:  # First time that derivative is computed
+        # Refresh gradients when the cached potential has changed.
+        if (
+            self.first_derivative
+            or self._gradient_tempering != self.tempering
+        ):
             self.evaluation_counts["gradient"] += self.q_.shape[0]
             self.q_der_ = -self.D_cl.der_log_target_proposal(
                 self.q_, self.tempering
             )  # update der_q
             self.first_derivative = False
+            self._gradient_tempering = self.tempering
         
         qpath = []
         if self.store_path:
@@ -463,6 +470,7 @@ class SMC(Sampler):
         """Perform random initialization of required state variables."""
         # Initialize HMC state
         self.hmc_.q_ = samples.copy()
+        self.hmc_.first_derivative = True
         return key
 
     def step(
@@ -512,6 +520,8 @@ class SMC(Sampler):
             p=jax.nn.softmax(self.logw, axis=-1),
         )
         self.hmc_.q_ = self.hmc_.q_[index, :]
+        # Keep cached gradients aligned with their particle ancestors.
+        self.hmc_.q_der_ = self.hmc_.q_der_[index, :]
         self.logw = jnp.log(jnp.ones(self.Nsamples) / self.Nsamples)
 
     def print_stats(self):
