@@ -49,6 +49,9 @@ class PathIntegralSampler(nnx.Module):
             "sampling": {"density": 0, "gradient": 0, "hvp": 0},
         }
 
+        # Updated after each completed sampling call.
+        self.log_z_estimate = None
+
         # No need to configure sampling from initial distribution
         # Initialization is always zero
 
@@ -210,4 +213,7 @@ class PathIntegralSampler(nnx.Module):
         counts["density"] += nsamples
         if self.config["nn_type"] == "score":
             counts["gradient"] += nsamples * self.T
+        self.log_z_estimate = nnx.data(
+            jax.scipy.special.logsumexp(-y) - jnp.log(nsamples)
+        )
         return xpath, w

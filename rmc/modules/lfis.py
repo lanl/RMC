@@ -122,6 +122,9 @@ class LiouvilleFlow(nnx.Module):
             "sampling": {"density": 0, "gradient": 0, "hvp": 0},
         }
 
+        # Updated after each completed ordinary sampling call.
+        self.log_z_estimate = None
+
         # Configure sampling from initial distribution
         if isinstance(densitycl, LogDensityPath):  # Path == type 1
             # Use initial density to sample from initial distribution
@@ -465,4 +468,6 @@ class LiouvilleFlow(nnx.Module):
         # Return samples, weights in training or samples, weights and diagnostics in evaluation
         if train:
             return x, logw
+
+        self.log_z_estimate = nnx.data(jnp.asarray(logz))
         return xpath, logw, logz

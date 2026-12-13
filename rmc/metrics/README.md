@@ -1158,8 +1158,66 @@ unnormalized density has `Z_0 = 1`. Otherwise, add `log(Z_0)`.
 Read the property after the intended tempering schedule completes.
 Accessing it does not evaluate the target or modify sampler state.
 
-LFIS and PIS log-Z instrumentation is deferred pending RMC issues
-#12, #13, and #14. DDS log-Z estimation is not currently implemented.
+### LFIS log-normalizing-constant estimate
+
+LFIS exposes its thermodynamic-integration estimate through
+`log_z_estimate` after each completed ordinary sampling call.
+
+Usage:
+
+    paths, log_weights, log_z = sampler.sample(nsamples, True, key)
+    estimated_log_z = sampler.log_z_estimate
+
+The attribute equals the third return value of sample().
+The estimator integrates the expectation of the temporal derivative
+of the unnormalized log-density along the density path.
+
+The result estimates `log(Z_t / Z_0)` at the final generated time.
+It equals the absolute target log-normalizing constant when the
+initial unnormalized density has `Z_0 = 1` and the target time
+has been reached. Otherwise, account for the initial normalizer.
+
+When `withw=True`, the expectation uses the normalized importance
+weights. When `withw=False`, it uses the unweighted approximation.
+
+The attribute is initially None. Internal training-replay sampling
+does not update it. Each completed ordinary sampling call replaces
+the previous estimate.
+
+Exposing the estimate requires no additional target evaluations
+and preserves the existing sampling return signature.
+
+### PIS log-normalizing-constant estimate
+
+PIS exposes a path-space importance-sampling estimate through
+`log_z_estimate` after each completed sampling call.
+
+Usage:
+
+    paths, weights = sampler.sample(nsamples, key)
+    estimated_log_z = sampler.log_z_estimate
+
+The estimator is
+
+    log_z_estimate = logsumexp(log_weights) - log(nsamples)
+
+The log-weights include the normalized Brownian terminal density
+and the Gaussian transition likelihood ratios along the generated
+trajectories.
+
+The estimate is calculated directly from log-weights, avoiding
+overflow and underflow associated with converting them to linear
+weights before computing the log-normalizer.
+
+The existing return signature is preserved: sample() returns
+particle paths and linear importance weights. These linear weights
+remain subject to floating-point overflow and underflow.
+
+The attribute is initially None and is replaced after each completed
+sampling call. Reading it requires no additional target evaluations.
+
+The estimator of Z is unbiased under the stated path-measure assumptions,
+while its logarithm generally has finite-sample bias.
 
 ### DDS log-normalizing-constant estimate
 
