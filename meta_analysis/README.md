@@ -287,3 +287,41 @@ errors and metric computation failures still propagate.
 Unavailable comparisons are omitted, not assigned zero.
 Existing metric definitions and reference-dependent
 comparisons are unchanged.
+
+## Importance ESS and evaluation-count metrics
+
+The metric pipeline consumes the persisted terminal
+log-weights and evaluation-count artifacts when available.
+
+The importance_ess field is computed using the existing
+importance-weight ESS metric with logarithmic weights.
+The pipeline requires one log-weight per terminal particle.
+
+Importance ESS measures weight concentration. It does
+not measure particle independence or MCMC autocorrelation.
+No importance ESS is fabricated for unweighted methods.
+
+Evaluation counts are exposed using nine scalar fields:
+
+- training_density, training_gradient, training_hvp
+- sampling_density, sampling_gradient, sampling_hvp
+- total_density, total_gradient, total_hvp
+
+Counts must be nonnegative integers, and each total must
+equal the sum of its training and sampling contributions.
+
+These counts measure logical target evaluations per point,
+rather than wall-clock time or floating-point operations.
+Different operation types are not combined into a scalar
+computational cost.
+
+Missing diagnostic artifacts result in omitted fields.
+Invalid diagnostic artifacts raise errors.
+
+Neither diagnostic requires reference samples.
+The existing distributional metrics continue to evaluate
+unweighted terminal particle ensembles.
+
+The metric serializer currently represents scalar counts
+as floating-point JSON values. The original counts
+artifact preserves integer values.

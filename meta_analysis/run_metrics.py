@@ -14,6 +14,8 @@ from rmc import BaseLogDensity
 
 from rmc.metrics.observables import moment_errors
 from rmc.metrics.normalization import log_z_error
+from rmc.metrics.importance import importance_ess
+from rmc.metrics.evaluation_counts import OPERATIONS
 from rmc.metrics.mmd import mmd_squared
 from rmc.metrics.wasserstein import wasserstein
 from rmc.metrics.sinkhorn import sinkhorn_divergence
@@ -71,6 +73,86 @@ def generate_reference_samples(
     )
 
     return target_density.sample_target(key, int(nsamples))
+
+
+def compute_importance_metrics(
+    output_path: Path | str,
+    target_name: str,
+    nsamples: int,
+):
+    """Evaluate available terminal importance-weight diagnostics."""
+    path = Path(output_path) / f'log_weights_{target_name}.npy'
+
+    if not path.exists():
+        return {}
+
+    log_weights = np.load(path, allow_pickle=False)
+
+    if log_weights.shape != (nsamples,):
+        raise ValueError(
+            f'Expected one log-weight per terminal particle: {path}; '
+            f'expected {(nsamples,)}, got {log_weights.shape}'
+        )
+
+    return {
+        "importance_ess": importance_ess(
+            log_weights, log_weights=True
+        )
+    }
+
+
+def compute_evaluation_count_metrics(
+    output_path: Path | str,
+    target_name: str,
+):
+    """Expose the persisted target-evaluation count snapshot."""
+    path = Path(output_path) / f'counts_{target_name}.json'
+
+    if not path.exists():
+        return {}
+
+    with path.open() as f:
+        counts = json.load(f)
+
+    if not isinstance(counts, dict):
+        raise ValueError(f'Invalid evaluation counts: {path}')
+
+    results = {}
+
+    for phase in ('training', 'sampling', 'total'):
+        phase_counts = counts.get(phase)
+
+        if not isinstance(phase_counts, dict):
+            raise ValueError(
+                f'Missing or invalid {phase} counts: {path}'
+            )
+
+        for operation in OPERATIONS:
+            value = phase_counts.get(operation)
+
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value < 0
+            ):
+                raise ValueError(
+                    f'Invalid {phase} {operation} count: {path}'
+                )
+
+            results[f'{phase}_{operation}'] = np.asarray(value)
+
+    for operation in OPERATIONS:
+        expected = (
+            counts['training'][operation]
+            + counts['sampling'][operation]
+        )
+
+        if counts['total'][operation] != expected:
+            raise ValueError(
+                f'Inconsistent total {operation} count: {path}'
+            )
+
+    return results
 
 
 def compute_normalization_metrics(
@@ -249,6 +331,18 @@ def main():
         evalmetrics.update(
             compute_normalization_metrics(
                 Dcl, smp_conf["root_path"], tgt
+            )
+        )
+
+        # Evaluate available importance and cost diagnostics.
+        evalmetrics.update(
+            compute_importance_metrics(
+                smp_conf["root_path"], tgt, nsamples
+            )
+        )
+        evalmetrics.update(
+            compute_evaluation_count_metrics(
+                smp_conf["root_path"], tgt
             )
         )
 
