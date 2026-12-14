@@ -22,7 +22,8 @@ from rmc import (
     DenoisingDiffusionSampler, 
     HMC, 
     LiouvilleFlow, 
-    PathIntegralSampler, 
+    PathIntegralSampler,
+    RWMH,
     SMC, 
     SVGD
 )
@@ -58,7 +59,7 @@ def build_classical_reference(config):
 
 def construct_sampling_object_and_override_conf(method: str, sampler_config: Dict, Dcl: BaseLogDensity):
     overrides = {}
-    if method == "hmc":
+    if method in ("hmc", "rwmh"):
         overrides["density_cl"] = Dcl
         overrides["sample_shape"] = tuple(sampler_config["sample_shape"])
         overrides["initial_sampler_cl"] = build_initial_distribution(
@@ -67,7 +68,10 @@ def construct_sampling_object_and_override_conf(method: str, sampler_config: Dic
         # Override configuration
         sampler_config.update(overrides)
         # Create sampler object
-        smp_obj = HMC(sampler_config)
+        if method == "hmc":
+            smp_obj = HMC(sampler_config)
+        else:
+            smp_obj = RWMH(sampler_config)
     elif method == "smc":
         overrides["density_cl"] = Dcl
         if not isinstance(Dcl, (LogDensityPath, LogDensityPosterior)):
@@ -239,7 +243,7 @@ def main():
         samples = None
         log_weights = None
 
-        if config.method in ("hmc", "smc", "svgd"):
+        if config.method in ("hmc", "rwmh", "smc", "svgd"):
             samples = np.array(smp_obj.sample())
 
             if config.method == "smc":

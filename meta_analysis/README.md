@@ -125,6 +125,7 @@ opening the output file.
 
 | Method | Log-weights | Estimate type | Estimator |
 |---|---|---|---|
+| RWMH | Not applicable | Not applicable | - |
 | HMC | Not applicable | Not applicable | - |
 | SVGD | Not applicable | Not applicable | - |
 | SMC | Sequential importance | `ratio` | `sequential_importance_sampling` |
