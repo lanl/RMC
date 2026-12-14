@@ -11,6 +11,10 @@ This program was produced under U.S. Government contract 89233218CNA000001 for L
 
 
 ## Documentation
+
+- [Meta-analysis pipeline](meta_analysis/README.md)
+- [Sampling metrics and mathematical APIs](rmc/metrics/README.md)
+
 To build code documentation use the sphinx package. Under docs folder execute
 
 ```
@@ -20,7 +24,7 @@ make html
 
 ## Authors and acknowledgment
 
-Authors/developers: Cristina Garcia-Cardona (@crstngc), Pratik Khandagale(@pkhandag), Yen Ting Lin (@dblueeye)
+Authors/developers: Cristina Garcia-Cardona (@crstngc), Pratik Khandagale(@pkhandag), Yen Ting Lin (@dblueeye), Daniel McBride (@Daniel-B-McBride)
 
 Affiliation: Information Sciences Group (CCS/CAI-3), Los Alamos National Laboratory
 

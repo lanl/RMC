@@ -1,327 +1,173 @@
 # Meta-analysis
 
-The meta-analysis pipeline separates sampling from metric evaluation.
+The meta-analysis pipeline separates sample generation
+(`run_analysis.py`) from metric evaluation (`run_metrics.py`).
+For mathematical definitions and metric APIs, see the
+[Sampling Metrics documentation](../rmc/metrics/README.md).
 
 ## Sampling artifacts
 
-For each configured method and target, run_analysis.py writes
-the following files into the target-specific output directory.
+Each configured method and target has a target-specific output directory.
 
 | File | Contents |
 |---|---|
-| samples_TARGET.npy | Terminal particles, shape (N, d) |
-| counts_TARGET.json | Target evaluation counts |
-| log_weights_TARGET.npy | Optional terminal log-weights, shape (N,) |
-| normalization_TARGET.json | Optional log-normalizer estimate and metadata |
+| `samples_TARGET.npy` | Terminal particles, shape `(N, d)` |
+| `counts_TARGET.json` | Target evaluation counts |
+| `log_weights_TARGET.npy` | Optional terminal log-weights, shape `(N,)` |
+| `normalization_TARGET.json` | Optional log-normalizer estimate and metadata |
+| `eval_metrics_TARGET.json` | Evaluated benchmark metrics |
 
-Terminal particles and log-weights share the same particle
-ordering. Log-weights retain their original additive offsets.
-The pipeline does not normalize weights or resample particles
-during persistence.
+Terminal particles and log-weights share the same ordering.
+Persistence preserves the original weights without normalization
+or additional resampling.
 
-## Supported diagnostics
+Weighted methods must provide one log-weight per particle and a
+finite scalar normalization estimate. Negative-infinite log-weights
+are permitted when at least one weight is finite; NaN, positive
+infinity, and zero total weight mass are rejected.
 
-| Method | Log-weights | Normalization estimate |
-|---|---|---|
-| HMC | Not applicable | Not applicable |
-| SVGD | Not applicable | Not applicable |
-| SMC | Sequential importance weights | Log-ratio |
-| LFIS | Flow importance weights | Log-ratio |
-| PIS | Path importance weights | Absolute log-Z |
-| DDS | Path importance weights | Absolute log-Z |
+Diagnostics are validated before writing new sampling artifacts.
+Successful unweighted runs remove stale weight and normalization
+files. Artifact writes are not transactional.
 
-The normalization JSON file contains three fields:
+## Target and initialization conventions
 
-- log_z_estimate: finite scalar estimate.
-- estimate_type: either ratio or absolute.
-- estimator: identifier for the underlying estimator.
-
-Estimator identifiers are sequential_importance_sampling,
-thermodynamic_integration, and path_importance_sampling.
-
-SMC estimates include contributions accumulated at resampling
-events. The full normalization estimate cannot generally be
-reconstructed from the terminal log-weights alone.
-
-LFIS estimates use thermodynamic integration rather than
-the log-mean-exp of terminal log-weights.
-
-For PIS and DDS, the normalization estimate is the
-log-mean-exp of the returned logarithmic importance weights.
-
-For SMC and LFIS, the normalization ratio equals the absolute
-target log-normalizer when the initial density has unit
-normalizer and the intended target endpoint is reached.
-
-## Evaluation accounting
-
-The counts artifact preserves separate training, sampling,
-and total counts for target density, gradient, and
-Hessian-vector-product evaluations.
-
-Requesting DDS importance weights requires one additional
-target log-density evaluation per terminal particle.
-These evaluations are included in the sampling counts.
-
-PIS logarithmic weight output requires no additional target
-evaluations relative to its default linear-weight interface.
-
-## Diagnostic validation
-
-Weighted methods must provide one log-weight per terminal
-particle and a finite scalar normalization estimate.
-
-Negative-infinite log-weights represent zero weights and
-are permitted when at least one weight is finite.
-NaN, positive infinity, and zero total weight mass are rejected.
-
-Diagnostics are validated before new sampling artifacts
-are written. Successful unweighted runs remove stale
-weight and normalization files.
-
-Artifact writes are not transactional. Failed runs may
-leave artifacts from an earlier successful run.
-
-## Historical artifacts
-
-Historical HMC sample files containing leapfrog proposals
-rather than Metropolis-corrected terminal states should
-be regenerated.
-
-Historical weighted sampler outputs without importance-weight
-or normalization files generally do not contain sufficient
-information to reconstruct these diagnostics.
-
-## Metric interpretation
-
-Diagnostic persistence does not prescribe whether downstream
-distributional metrics should evaluate unweighted particles,
-weighted empirical measures, or resampled ensembles.
-
-Absolute normalization errors require compatible target
-and sampler density-normalization conventions.
-
-## Terminal density semantics
-
-For geometric density paths, an omitted tempering argument
-or tempering=None selects the terminal target density and
-its spatial score.
-
-An explicit tempering parameter beta selects the geometric
+For `LogDensityPath`, omitted tempering selects the terminal
+density and score. Explicit tempering selects the geometric
 interpolation between the initial and terminal densities.
-In particular, beta=0 selects the initial density and
-beta=1 selects the terminal density.
 
-The initial distribution used to initialize a classical
-sampler does not introduce an additional factor into its
-stationary target density.
+For `LogDensityPosterior`, `log_target` includes both prior and
+likelihood. Explicit posterior tempering scales only the likelihood;
+LFIS uses the likelihood in its temporal derivative.
 
-Historical untempered HMC, RWMH, and SVGD runs using
-LogDensityPath before the correction in issue #26 may
-have used the product of the initial and terminal densities
-as their target.
+For ordinary density targets, SMC and SVGD initialize from a Gaussian
+with mean `mean0` in every coordinate and covariance `std0**2 * I`.
+The defaults are zero mean and unit standard deviation.
+Explicit paths and posterior targets retain their embedded
+initial distributions or priors.
 
-In particular, historical HMC and SVGD funnel benchmark
-outputs generated under that convention should be
-regenerated before comparative evaluation.
+Ordinary-density SMC uses a geometric path from its normalized
+reference to the target for both importance weighting and mutation.
+At the library level, this requires a packed, normalized,
+differentiable reference density with suitable support.
+Custom tempering paths retain their existing behavior.
+SVGD uses the reference only for initialization.
 
-Explicitly tempered geometric paths are unchanged.
+## Reference ensembles
 
-## Bayesian posterior density semantics
+| Target | Direct iid reference | Analytical normalizer |
+|---|---|---|
+| `iso_10D` | Yes | Yes |
+| `aniso_10D` | Yes | Yes |
+| `funnel` | Yes | Yes |
+| `gmm_2D_9` | Yes | Yes |
+| `logistic_sonar` | No | No |
+| `DW-4` | No | No |
+| `LJ-13` | No | No |
 
-For LogDensityPosterior, log_target evaluates the full
-unnormalized posterior log-density, including both the
-prior and likelihood.
+Reference ensembles match the actual terminal particle count.
+The optional sampler configuration field `reference_seed` defaults
+to zero and uses a dedicated random-key stream.
+Identical target parameters, counts, seeds, and numerical
+environments reproduce the same references across methods.
 
-The log_likelihood method evaluates only the likelihood.
-Explicit posterior tempering scales the log-likelihood
-while preserving the full log-prior. LFIS uses the
-log-likelihood directly in its temporal derivative.
-
-Before the correction in issue #27, PIS and DDS training
-objectives and importance weights omitted the prior for
-posterior targets. Affected models require retraining
-and their sampling results require regeneration.
-
-Historical ROU posterior importance weights and dependent
-resampling or training are also affected.
-
-Posterior log-density metrics computed under the old
-convention require recomputation, including for methods
-whose sampling objectives were already correct.
-
-The likelihood definitions and explicitly tempered
-posterior paths are unchanged.
-
-## Ordinary-density SMC and SVGD initialization
-
-For ordinary density targets, SMC and SVGD use a Gaussian
-initial distribution with mean mean0 in every coordinate
-and covariance std0 squared times the identity matrix.
-The defaults are mean0 = 0 and std0 = 1.
-
-Explicit density paths and Bayesian posterior targets
-continue to use their embedded initial distribution
-or prior, respectively.
-
-Ordinary-density SMC constructs a geometric density path
-between its normalized reference and the target.
-The same path is used for importance weighting and HMC
-mutation. Its implementation is shared with LFIS.
-
-At the library level, ordinary-density SMC requires
-initial_sampler_cl to be a packed reference distribution,
-rather than a sampling-only callable. The reference must
-provide a normalized, differentiable joint density with
-suitable support. Custom density objects defining their
-own tempering paths retain their existing behavior.
-
-SVGD uses the reference only for initialization and
-continues to evaluate the terminal target score directly.
-
-Historical ordinary-density SMC runs using the old power
-tempering convention require regeneration. Existing
-explicit density-path and posterior runs are unaffected
-by this correction.
-
-## Direct iid reference ensembles
-
-Direct iid reference sampling is available for the
-following benchmark targets:
-
-- iso_10D
-- aniso_10D
-- funnel
-- gmm_2D_9
-
-Gaussian references use the packed target distribution.
-Funnel references use the conditional Gaussian
-construction with the target's first-coordinate standard
-deviation. Gaussian mixture references use categorical
-probabilities determined by the effective logweights,
+Funnel references use conditional Gaussian sampling.
+Mixture references use normalized effective component weights,
 including the density's epsilon adjustment.
 
-The target density definitions and normalizers are
-unchanged. Direct sampling from an unnormalized mixture
-uses its normalized component probabilities.
+Unsupported targets raise `ReferenceUnavailableError`, a subclass
+of `NotImplementedError`. The metric pipeline handles this exception
+by omitting reference-dependent comparisons. No approximate reference
+ensemble is substituted.
 
-The metric pipeline generates the same number of
-reference particles as the actual saved terminal ensemble.
+## Metric outputs
 
-The optional sampler configuration field reference_seed
-controls reference generation and defaults to zero.
-Reference keys use a dedicated fold_in stream tag.
-Funnel and mixture samplers split independent subkeys
-for their constituent random draws.
+Distributional comparisons currently use unweighted terminal particles.
 
-Identical target parameters, sample counts, reference
-seeds, and numerical environments reproduce the same
-reference ensemble across sampling methods.
+| Metric fields | Required information |
+|---|---|
+| `mean_error`, `second_moment_error` | Reference samples |
+| `mmd`, `wasserstein`, `sinkhorn` | Reference samples |
+| `logd_generated_mean` | Target log-density |
+| `logd_signed_difference`, `logd_absolute_error` | Target log-density and reference samples |
+| `probabilities`, `coverage`, `outside_mass` | Mode definitions |
+| `tv` | Mode definitions and reference samples |
+| `importance_ess` | Terminal log-weights |
+| `log_z_estimate` | Normalization artifact |
+| `reference_log_z` | Analytical target normalizer |
+| `log_z_error` | Estimated and reference log-normalizers |
+| Evaluation counts | Counts artifact |
 
-Historical Gaussian reference realizations differ under
-the new domain-separated key convention. Reference-
-dependent metric values should be recomputed when
-combining historical and new benchmark results.
+Mode-region metrics are currently evaluated for `gmm_2D_9`.
 
-Direct iid reference generation is not currently
-implemented for logistic regression, DW-4, or LJ-13.
-Unsupported targets raise ReferenceUnavailableError,
-a subclass of NotImplementedError, rather than
-substituting approximate reference ensembles.
+Importance ESS measures weight concentration, not particle
+independence or MCMC autocorrelation. It is omitted when
+log-weights are unavailable.
 
-## Target normalization metrics
+Evaluation counts use the nine fields formed by combining the
+phases `training`, `sampling`, and `total` with the operations
+`density`, `gradient`, and `hvp` (e.g., `total_gradient`).
+Counts are nonnegative integers, with total equal to training
+plus sampling for each operation.
 
-Analytical target log-normalizers are available through
-get_reference_log_z in density_targets.py.
+These are logical target evaluations per point, not wall-clock
+time or FLOPs. DDS importance weights require one additional
+density evaluation per terminal particle; PIS logarithmic weight
+output requires no additional evaluations.
 
-Gaussian and funnel targets have unit normalizer.
-For Gaussian mixtures, the normalizer is the sum of
-the effective epsilon-adjusted component weights
-divided by the number of components.
+Unavailable metrics are omitted rather than assigned zero.
+Invalid artifacts and unexpected computation failures propagate.
+The current serializer represents scalar counts as floats;
+the original counts artifact preserves integers.
 
-The metric pipeline reads the existing normalization
-diagnostic artifact and includes the following fields
-when available:
+## Normalization conventions
 
-- log_z_estimate: persisted sampler estimate.
-- reference_log_z: analytical target log-normalizer.
-- log_z_error: absolute difference between the two.
+| Method | Log-weights | Estimate type | Estimator |
+|---|---|---|---|
+| HMC | Not applicable | Not applicable | - |
+| SVGD | Not applicable | Not applicable | - |
+| SMC | Sequential importance | `ratio` | `sequential_importance_sampling` |
+| LFIS | Flow importance | `ratio` | `thermodynamic_integration` |
+| PIS | Path importance | `absolute` | `path_importance_sampling` |
+| DDS | Path importance | `absolute` | `path_importance_sampling` |
 
-Relative SMC and LFIS estimates are compared under the
-benchmark convention of normalized initial densities
-and an intended terminal target.
+Normalization metadata contains `log_z_estimate`, `estimate_type`,
+and `estimator`.
 
-The normalization comparison does not independently
-certify terminal-path completion or historical sampler
-correctness. LFIS time-grid limitations are tracked
-separately in issue #33.
+SMC estimates include contributions from resampling events.
+LFIS uses thermodynamic integration.
+PIS and DDS use the log-mean-exp of terminal importance weights.
 
-Unknown target normalizers and missing estimates are
-omitted rather than represented by numerical zeros.
+Relative estimates are compared with absolute target normalizers
+under the benchmark convention of a normalized initial density
+and an intended terminal target. This comparison does not certify
+terminal-path completion or historical sampler correctness.
 
-No estimated reference normalizers are currently
-provided for logistic regression, DW-4, or LJ-13.
+Gaussian and funnel targets have unit normalizer. Gaussian mixture
+normalizers equal the sum of effective component weights divided
+by the component count. Analytical values are provided by
+`get_reference_log_z` in `density_targets.py`.
 
-Normalization metrics currently share the metric
-pipeline's execution and serialization workflow.
-Their availability therefore remains subject to
-successful completion of the preceding metrics.
+## Limitations and historical compatibility
 
+Known outstanding issues include Sinkhorn convergence (#30),
+reference ensembles for non-directly-sampleable targets (#31),
+and LFIS time-grid consistency (#33).
+Vector-valued metric serialization remains limited.
+Failures in preceding metrics can prevent diagnostic output.
 
-## Reference-independent metrics
+Before combining historical and current benchmark results:
 
-When direct reference generation is unavailable, the
-metric pipeline omits reference-dependent comparisons
-and continues with applicable reference-independent
-metrics.
-
-Mean target log-density and available normalization
-diagnostics do not require reference samples.
-Mode probabilities, coverage, and outside mass also
-remain applicable when mode definitions are available.
-
-Only ReferenceUnavailableError is handled as intentional
-reference unavailability. Unexpected reference-generation
-errors and metric computation failures still propagate.
-
-Unavailable comparisons are omitted, not assigned zero.
-Existing metric definitions and reference-dependent
-comparisons are unchanged.
-
-## Importance ESS and evaluation-count metrics
-
-The metric pipeline consumes the persisted terminal
-log-weights and evaluation-count artifacts when available.
-
-The importance_ess field is computed using the existing
-importance-weight ESS metric with logarithmic weights.
-The pipeline requires one log-weight per terminal particle.
-
-Importance ESS measures weight concentration. It does
-not measure particle independence or MCMC autocorrelation.
-No importance ESS is fabricated for unweighted methods.
-
-Evaluation counts are exposed using nine scalar fields:
-
-- training_density, training_gradient, training_hvp
-- sampling_density, sampling_gradient, sampling_hvp
-- total_density, total_gradient, total_hvp
-
-Counts must be nonnegative integers, and each total must
-equal the sum of its training and sampling contributions.
-
-These counts measure logical target evaluations per point,
-rather than wall-clock time or floating-point operations.
-Different operation types are not combined into a scalar
-computational cost.
-
-Missing diagnostic artifacts result in omitted fields.
-Invalid diagnostic artifacts raise errors.
-
-Neither diagnostic requires reference samples.
-The existing distributional metrics continue to evaluate
-unweighted terminal particle ensembles.
-
-The metric serializer currently represents scalar counts
-as floating-point JSON values. The original counts
-artifact preserves integer values.
+- Regenerate HMC outputs containing leapfrog proposals instead of
+  Metropolis-corrected terminal states (#24).
+- Regenerate affected untempered density-path outputs, including
+  historical HMC and SVGD funnel samples (#26).
+- Retrain affected PIS and DDS posterior models and regenerate samples.
+  Historical ROU posterior weights and dependent operations are also
+  affected. Recompute historical posterior log-density metrics (#27).
+- Regenerate ordinary-density SMC outputs using the old power
+  tempering convention (#28).
+- Recompute reference-dependent metrics using the current
+  reference-key convention (#29).
+- Historical weighted outputs without diagnostic artifacts generally
+  cannot recover the missing weights or normalization estimates.
