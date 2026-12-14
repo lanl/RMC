@@ -442,6 +442,20 @@ class LJ_13(BaseLogDensity):
         confinement = 0.5 * self.kappa * jnp.sum(z**2, axis=-1)
         return -pair_energy.reshape(z.shape[:-1]) - confinement
 
+def get_reference_log_z(target_density: BaseLogDensity):
+    """Return the exact target log-normalizer, if available."""
+    if isinstance(target_density, (NormND, FunnelDensity)):
+        return 0.0
+
+    if isinstance(target_density, NormMix2D):
+        return float(
+            jax.nn.logsumexp(target_density.logweights)
+            - target_density.lognmix
+        )
+
+    return None
+
+
 def build_density_class(target: str):
     """Build density class for a given target.
 

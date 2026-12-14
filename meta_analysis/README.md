@@ -227,3 +227,41 @@ Direct iid reference generation is not currently
 implemented for logistic regression, DW-4, or LJ-13.
 Unsupported targets raise NotImplementedError rather
 than substituting approximate reference ensembles.
+
+## Target normalization metrics
+
+Analytical target log-normalizers are available through
+get_reference_log_z in density_targets.py.
+
+Gaussian and funnel targets have unit normalizer.
+For Gaussian mixtures, the normalizer is the sum of
+the effective epsilon-adjusted component weights
+divided by the number of components.
+
+The metric pipeline reads the existing normalization
+diagnostic artifact and includes the following fields
+when available:
+
+- log_z_estimate: persisted sampler estimate.
+- reference_log_z: analytical target log-normalizer.
+- log_z_error: absolute difference between the two.
+
+Relative SMC and LFIS estimates are compared under the
+benchmark convention of normalized initial densities
+and an intended terminal target.
+
+The normalization comparison does not independently
+certify terminal-path completion or historical sampler
+correctness. LFIS time-grid limitations are tracked
+separately in issue #33.
+
+Unknown target normalizers and missing estimates are
+omitted rather than represented by numerical zeros.
+
+No estimated reference normalizers are currently
+provided for logistic regression, DW-4, or LJ-13.
+
+Normalization metrics currently share the metric
+pipeline's execution and serialization workflow.
+Their availability therefore remains subject to
+successful completion of the preceding metrics.

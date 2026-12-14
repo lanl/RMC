@@ -13,6 +13,7 @@ import jax.numpy as jnp
 from rmc import BaseLogDensity
 
 from rmc.metrics.observables import moment_errors
+from rmc.metrics.normalization import log_z_error
 from rmc.metrics.mmd import mmd_squared
 from rmc.metrics.wasserstein import wasserstein
 from rmc.metrics.sinkhorn import sinkhorn_divergence
@@ -35,6 +36,7 @@ from io_utils import (
 
 from density_targets import (
     build_density_class,
+    get_reference_log_z,
     NormND,
     NormMix2D,
     FunnelDensity,
@@ -64,6 +66,57 @@ def generate_reference_samples(
     )
 
     return target_density.sample_target(key, int(nsamples))
+
+
+def compute_normalization_metrics(
+    target_density: BaseLogDensity,
+    output_path: Path | str,
+    target_name: str,
+):
+    """Evaluate available target normalization diagnostics.
+
+    Relative estimates use the benchmark convention of a
+    normalized initial density and intended target endpoint.
+    """
+    results = {}
+    reference = get_reference_log_z(target_density)
+
+    if reference is not None:
+        results["reference_log_z"] = np.asarray(reference)
+
+    path = Path(output_path) / f'normalization_{target_name}.json'
+
+    if not path.exists():
+        return results
+
+    with path.open() as f:
+        metadata = json.load(f)
+
+    if not isinstance(metadata, dict):
+        raise ValueError(f'Invalid normalization metadata: {path}')
+
+    estimate = metadata.get('log_z_estimate')
+
+    if (
+        isinstance(estimate, bool)
+        or not isinstance(estimate, (int, float))
+        or not np.isfinite(estimate)
+    ):
+        raise ValueError(
+            f'Expected a finite scalar log_z_estimate: {path}'
+        )
+
+    if metadata.get('estimate_type') not in ('ratio', 'absolute'):
+        raise ValueError(f'Invalid normalization estimate type: {path}')
+
+    results["log_z_estimate"] = np.asarray(estimate)
+
+    if reference is not None:
+        results["log_z_error"] = np.asarray(
+            log_z_error(estimate, reference)
+        )
+
+    return results
 
 
 def compute_metrics(samples: jax.Array, reference_samples: jax.Array):
@@ -174,6 +227,13 @@ def main():
             # Compute metrics for multimodal targets
             evalmmm = compute_multimodal_metrics(samples, reference_samples, Dcl.means, np.sqrt(Dcl.sigma2))
             evalmetrics.update(evalmmm)
+
+        # Evaluate available normalization diagnostics.
+        evalmetrics.update(
+            compute_normalization_metrics(
+                Dcl, smp_conf["root_path"], tgt
+            )
+        )
 
         # Save metrics
         save_eval_metrics(smp_conf["root_path"], tgt, evalmetrics)
