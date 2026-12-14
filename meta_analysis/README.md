@@ -225,8 +225,9 @@ combining historical and new benchmark results.
 
 Direct iid reference generation is not currently
 implemented for logistic regression, DW-4, or LJ-13.
-Unsupported targets raise NotImplementedError rather
-than substituting approximate reference ensembles.
+Unsupported targets raise ReferenceUnavailableError,
+a subclass of NotImplementedError, rather than
+substituting approximate reference ensembles.
 
 ## Target normalization metrics
 
@@ -265,3 +266,24 @@ Normalization metrics currently share the metric
 pipeline's execution and serialization workflow.
 Their availability therefore remains subject to
 successful completion of the preceding metrics.
+
+
+## Reference-independent metrics
+
+When direct reference generation is unavailable, the
+metric pipeline omits reference-dependent comparisons
+and continues with applicable reference-independent
+metrics.
+
+Mean target log-density and available normalization
+diagnostics do not require reference samples.
+Mode probabilities, coverage, and outside mass also
+remain applicable when mode definitions are available.
+
+Only ReferenceUnavailableError is handled as intentional
+reference unavailability. Unexpected reference-generation
+errors and metric computation failures still propagate.
+
+Unavailable comparisons are omitted, not assigned zero.
+Existing metric definitions and reference-dependent
+comparisons are unchanged.

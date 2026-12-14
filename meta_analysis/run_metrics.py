@@ -45,6 +45,11 @@ from density_targets import (
 REFERENCE_STREAM_TAG = 0x524546
 
 
+class ReferenceUnavailableError(NotImplementedError):
+    """Direct reference generation is unavailable for the target."""
+    pass
+
+
 def generate_reference_samples(
     target_density: BaseLogDensity, nsamples: int, seed=0
 ):
@@ -57,7 +62,7 @@ def generate_reference_samples(
         raise ValueError("Reference sample count must be a positive integer.")
 
     if not isinstance(target_density, (NormND, NormMix2D, FunnelDensity)):
-        raise NotImplementedError(
+        raise ReferenceUnavailableError(
             f'No direct iid reference sampler for {type(target_density).__name__}.'
         )
 
@@ -134,30 +139,32 @@ def compute_metrics(samples: jax.Array, reference_samples: jax.Array):
        
     return results
 
-def compute_logdensity_metrics(samples: jax.Array, reference_samples: jax.Array, target_density: BaseLogDensity):
+def compute_logdensity_metrics(samples: jax.Array, reference_samples: jax.Array | None, target_density: BaseLogDensity):
 
     results = {}
 
     results["logd_generated_mean"] = mean_log_density(samples, target_density.log_target)
-    results["logd_signed_difference"] = log_density_difference(
-        samples,
-        reference_samples,
-        target_density.log_target,
-    )
-    results["logd_absolute_error"] = log_density_error(
-        samples,
-        reference_samples,
-        target_density.log_target,
-    )
+    if reference_samples is not None:
+        results["logd_signed_difference"] = log_density_difference(
+            samples,
+            reference_samples,
+            target_density.log_target,
+        )
+        results["logd_absolute_error"] = log_density_error(
+            samples,
+            reference_samples,
+            target_density.log_target,
+        )
 
     return results
 
-def compute_multimodal_metrics(samples: jax.Array, reference_samples: jax.Array, centers: jax.Array, radius: float):
+def compute_multimodal_metrics(samples: jax.Array, reference_samples: jax.Array | None, centers: jax.Array, radius: float):
 
     results = {}
 
     results["probabilities"] = mode_region_probabilities(samples, centers, radius)
-    results["tv"] = discrete_tv(samples, reference_samples, centers, radius)
+    if reference_samples is not None:
+        results["tv"] = discrete_tv(samples, reference_samples, centers, radius)
     results["coverage"] = mode_coverage(samples, centers, radius)
     results["outside_mass"] = intermode_mass(samples, centers, radius)
 
@@ -215,12 +222,22 @@ def main():
         # Compute set of metrics
         nsamples = samples.shape[0]
         reference_seed = smp_conf.get('reference_seed', 0)
-        reference_samples = generate_reference_samples(
-            Dcl, nsamples, seed=reference_seed
-        )
-        print(f"Shape of samples generated: {reference_samples.shape}")
-        # Compute metrics that need reference samples
-        evalmetrics = compute_metrics(samples, reference_samples)
+        try:
+            reference_samples = generate_reference_samples(
+                Dcl, nsamples, seed=reference_seed
+            )
+        except ReferenceUnavailableError as error:
+            print(f'Reference unavailable: {error}')
+            reference_samples = None
+
+        evalmetrics = {}
+
+        if reference_samples is not None:
+            print(f'Shape of samples generated: {reference_samples.shape}')
+            evalmetrics.update(
+                compute_metrics(samples, reference_samples)
+            )
+
         # Compute metrics that need reference samples and target distribution
         evalmetrics.update(compute_logdensity_metrics(samples, reference_samples, Dcl))
         if tgt == "gmm_2D_9":
