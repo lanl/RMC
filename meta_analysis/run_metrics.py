@@ -253,22 +253,20 @@ def compute_multimodal_metrics(samples: jax.Array, reference_samples: jax.Array 
     return results
 
 def save_eval_metrics(path: Path | str, tgt: str, metricsdict: dict):
+    """Serialize numeric metrics while preserving types and array shapes."""
+    serializable = {
+        key: np.asarray(value).tolist()
+        for key, value in metricsdict.items()
+    }
 
-    # Dumb convert from jax arrays to numpy arrays
-    metricsdict_ = {}
-    for key, value in metricsdict.items():
-        #metricsdict_[key] = float(value.squeeze()) 
-        if value.ndim > 1:
-            metricsdict_[key] = np.array(value)
-        else:
-            metricsdict_[key] = float(value.squeeze()) 
+    payload = json.dumps(
+        serializable,
+        indent=3,
+        allow_nan=False,
+    )
 
-    #print(f"Final metrics dictionary: {metricsdict_}")
-
-    # Save to file
-    fname = path / f"eval_metrics_{tgt}.json"
-    with open(fname, "w") as f:
-        json.dump(metricsdict_, f, indent=3)
+    fname = Path(path) / f'eval_metrics_{tgt}.json'
+    fname.write_text(payload)
 
 
 def main():

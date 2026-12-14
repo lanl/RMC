@@ -117,8 +117,9 @@ output requires no additional evaluations.
 
 Unavailable metrics are omitted rather than assigned zero.
 Invalid artifacts and unexpected computation failures propagate.
-The current serializer represents scalar counts as floats;
-the original counts artifact preserves integers.
+Metric JSON preserves integer counts and serializes arrays
+as lists or nested lists. Nonfinite values are rejected before
+opening the output file.
 
 ## Normalization conventions
 
@@ -153,7 +154,6 @@ by the component count. Analytical values are provided by
 Known outstanding issues include Sinkhorn convergence (#30),
 reference ensembles for non-directly-sampleable targets (#31),
 and LFIS time-grid consistency (#33).
-Vector-valued metric serialization remains limited.
 Failures in preceding metrics can prevent diagnostic output.
 
 Before combining historical and current benchmark results:
