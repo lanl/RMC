@@ -152,6 +152,30 @@ Metric JSON preserves integer counts and serializes arrays
 as lists or nested lists. Nonfinite values are rejected before
 opening the output file.
 
+### Sinkhorn configuration
+
+Optional Sinkhorn parameters can be specified in each method-target
+configuration:
+
+```json
+"sinkhorn": {
+    "epsilon": 0.1,
+    "objective_atol": 0.0001,
+    "objective_rtol": 0.01,
+    "max_iterations": 5000,
+    "check_interval": 250
+}
+```
+
+Omitted parameters use the library defaults shown above.
+Use common regularization and accuracy conventions across samplers
+evaluated on the same target.
+
+If Sinkhorn fails numerically or does not achieve the requested
+accuracy, the pipeline prints a warning, omits `sinkhorn`, and
+retains the remaining metrics. Invalid parameters and unexpected
+errors propagate.
+
 ## Normalization conventions
 
 | Method | Log-weights | Estimate type | Estimator |
@@ -183,10 +207,10 @@ by the component count. Analytical values are provided by
 
 ## Limitations and historical compatibility
 
-Known outstanding issues include Sinkhorn convergence (#30),
-reference ensembles for non-directly-sampleable targets (#31),
-and LFIS time-grid consistency (#33).
-Failures in preceding metrics can prevent diagnostic output.
+Known outstanding issues include reference ensembles for
+non-directly-sampleable targets (#31) and LFIS time-grid
+consistency (#33). Sinkhorn may remain numerically difficult
+for heavy-tailed targets at small regularization.
 
 Before combining historical and current benchmark results:
 

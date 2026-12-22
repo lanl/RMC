@@ -20,7 +20,7 @@ $$
 \widehat\mu_Y=\frac1M\sum_{j=1}^M\delta_{y_j}.
 $$
 
-All sample arrays have shape `(N, d)` or `(M, d)`. Samples carry uniform empirical weights. Wasserstein, sliced Wasserstein, and Sinkhorn currently require equal sample counts, while MMD allows unequal counts. The implementations primarily use JAX and return scalar JAX arrays. Exceptions to JAX compilation support are noted below.
+All sample arrays have shape `(N, d)` or `(M, d)`. Samples carry uniform empirical weights. Wasserstein, sliced Wasserstein, and Sinkhorn currently require equal sample counts, while MMD allows unequal counts. The implementations primarily use JAX and return scalar JAX arrays or Python scalars. Exceptions to JAX compilation support are noted below.
 
 ## API summary
 
@@ -340,8 +340,11 @@ sinkhorn_divergence(
     samples,
     reference_samples,
     epsilon=0.1,
-    tolerance=1e-5,
-    max_iterations=1000,
+    *,
+    objective_atol=1e-4,
+    objective_rtol=1e-2,
+    max_iterations=5000,
+    check_interval=250,
 )
 ```
 
@@ -397,29 +400,28 @@ $$
 
 ### Numerical method
 
-The implementation performs three regularized transport solves, using log-domain Sinkhorn iterations. The Gibbs kernel is
+The three regularized transport problems are solved using log-domain
+Sinkhorn iterations, localized float64 arithmetic, and epsilon
+continuation, preserving the requested final regularization.
+
+Numerical primal-dual bounds $L_S,U_S$ determine the returned midpoint
 
 $$
-K_{ij}=\exp(-C_{ij}/\varepsilon),
+\widehat S=\frac{L_S+U_S}{2}.
 $$
 
-and the coupling has the scaling form
+The solver accepts the result when
 
 $$
-P=\operatorname{diag}(u)K\operatorname{diag}(v).
+\frac{U_S-L_S}{2}
+\leq
+\texttt{objective_atol}
++
+\texttt{objective_rtol}|\widehat S|.
 $$
 
-Updates are carried out in logarithmic coordinates using JAX's `logsumexp` to improve numerical stability. The convergence residual is
-
-$$
-r=
-\max\left\{
-\|P\mathbf1-a\|_\infty,
-\|P^\top\mathbf1-b\|_\infty
-\right\}.
-$$
-
-The solver terminates when $r\leq\texttt{tolerance}$ or the iteration limit is reached. Failure to reach tolerance raises `RuntimeError`. The returned objective includes both the transport cost and the KL regularization term.
+The bounds use floating-point arithmetic rather than verified
+interval arithmetic.
 
 ### Parameters
 
@@ -427,39 +429,39 @@ The solver terminates when $r\leq\texttt{tolerance}$ or the iteration limit is r
 |---|---|---|
 | `samples` | ArrayLike | Generated samples, shape `(N, d)` |
 | `reference_samples` | ArrayLike | Reference samples, shape `(N, d)` |
-| `epsilon` | float | Positive regularization strength; default 0.1 |
-| `tolerance` | float | Absolute marginal residual tolerance; default 1e-5 |
-| `max_iterations` | int | Maximum iterations per solve; default 1000 |
+| `epsilon` | float | Positive regularization; default 0.1 |
+| `objective_atol` | float | Absolute objective tolerance; default 1e-4 |
+| `objective_rtol` | float | Relative objective tolerance; default 1e-2 |
+| `max_iterations` | int | Iteration budget per transport solve, including continuation; default 5000 |
+| `check_interval` | int | Final-stage iterations between bound evaluations; default 250 |
 
 ### Numerical properties
 
-- The ground cost is squared Euclidean distance.
-- The output has squared-distance units.
-- No square root is applied.
-- The divergence vanishes for identical empirical measures, up to
-  numerical error.
-
+- The ground cost, regularization, absolute objective tolerance,
+  and returned divergence have squared-distance units.
 - The divergence approaches squared empirical Wasserstein distance
-  as the regularization parameter tends to zero, when the solves   are sufficiently accurate.
-
-- Smaller regularization can lead to slow convergence.
-- Nonconvergence raises an exception rather than silently returning
-  the last iterate.
-
-- Memory usage is $O(N^2)$.
-- Because convergence checks convert JAX scalars to Python values,
-  the public function is not directly JAX-JIT-compatible. The parameter `epsilon` is expressed in the same units as the squared-distance ground cost. Its value must be recorded in benchmark configurations. A small marginal residual alone does not provide a universal bound on the error in the regularized objective.
+  as regularization tends to zero, subject to numerical accuracy.
+- Small regularization and heavy-tailed targets can require
+  substantial iteration budgets.
+- Numerical failure or insufficient objective accuracy raises
+  `SinkhornNumericalError`, a subclass of `RuntimeError`.
+- Invalid inputs raise `ValueError`.
+- Dense transport matrices require quadratic storage in sample count.
+- The public function returns a Python float and is not directly
+  JAX-JIT-compatible.
+- Local float64 arithmetic preserves the caller's JAX precision setting.
 
 ### Example
 
 ```python
 from rmc.metrics.sinkhorn import sinkhorn_divergence
+
 value = sinkhorn_divergence(
     samples,
     reference_samples,
     epsilon=0.5,
-    tolerance=1e-5,
-    max_iterations=1000,
+    objective_atol=1e-4,
+    objective_rtol=1e-2,
 )
 ```
 

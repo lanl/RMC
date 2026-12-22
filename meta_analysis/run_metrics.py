@@ -18,7 +18,10 @@ from rmc.metrics.importance import importance_ess
 from rmc.metrics.evaluation_counts import OPERATIONS
 from rmc.metrics.mmd import mmd_squared
 from rmc.metrics.wasserstein import wasserstein
-from rmc.metrics.sinkhorn import sinkhorn_divergence
+from rmc.metrics.sinkhorn import (
+    SinkhornNumericalError,
+    sinkhorn_divergence,
+)
 
 from rmc.metrics.density import (
     mean_log_density,
@@ -206,7 +209,12 @@ def compute_normalization_metrics(
     return results
 
 
-def compute_metrics(samples: jax.Array, reference_samples: jax.Array):
+def compute_metrics(
+    samples: jax.Array,
+    reference_samples: jax.Array,
+    *,
+    sinkhorn_parameters=None,
+):
     # Compare first and raw second moments.
     results = {}
     errors = moment_errors(samples, reference_samples)
@@ -217,7 +225,17 @@ def compute_metrics(samples: jax.Array, reference_samples: jax.Array):
     # Compute empirical Wasserstein distance (p=2)
     results["wasserstein"] = wasserstein(samples, reference_samples)
     # Compute sinkhorn divergence
-    results["sinkhorn"] = sinkhorn_divergence(samples, reference_samples)
+    parameters = (
+        {} if sinkhorn_parameters is None
+        else sinkhorn_parameters
+    )
+
+    try:
+        results["sinkhorn"] = sinkhorn_divergence(
+            samples, reference_samples, **parameters
+        )
+    except SinkhornNumericalError as error:
+        print(f"Warning: Sinkhorn omitted: {error}", file=sys.stderr)
        
     return results
 
@@ -314,9 +332,23 @@ def main():
 
         if reference_samples is not None:
             print(f'Shape of samples generated: {reference_samples.shape}')
-            evalmetrics.update(
-                compute_metrics(samples, reference_samples)
-            )
+            if "sinkhorn" in smp_conf:
+                parameters = smp_conf["sinkhorn"]
+
+                if not isinstance(parameters, dict):
+                    raise ValueError("sinkhorn configuration must be an object.")
+
+                evalmetrics.update(
+                    compute_metrics(
+                        samples,
+                        reference_samples,
+                        sinkhorn_parameters=parameters,
+                    )
+                )
+            else:
+                evalmetrics.update(
+                    compute_metrics(samples, reference_samples)
+                )
 
         # Compute metrics that need reference samples and target distribution
         evalmetrics.update(compute_logdensity_metrics(samples, reference_samples, Dcl))
