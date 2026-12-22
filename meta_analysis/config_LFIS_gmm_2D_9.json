@@ -1,0 +1,8 @@
+{
+   "targets": [
+      "gmm_2D_9"
+   ],
+   "method": "lfis",
+   "path_configs": "lfis/configs/",
+   "path_out": "results_gmm_2D_9/lfis/"
+}

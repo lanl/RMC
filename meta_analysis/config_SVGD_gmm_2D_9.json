@@ -1,0 +1,8 @@
+{
+   "targets": [
+      "gmm_2D_9"
+   ],
+   "method": "svgd",
+   "path_configs": "svgd/configs/",
+   "path_out": "results_gmm_2D_9/svgd/"
+}

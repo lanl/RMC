@@ -5,6 +5,37 @@ The meta-analysis pipeline separates sample generation
 For mathematical definitions and metric APIs, see the
 [Sampling Metrics documentation](../rmc/metrics/README.md).
 
+## Nine-mode Gaussian benchmark
+
+The `gmm_2D_9` configurations provide a common benchmark for
+RWMH, HMC, SMC, SVGD, LFIS, PIS, and DDS. Each configuration
+uses 2000 terminal particles, sampling seed 10, and reference
+seed 0. Method-specific computational budgets are specified
+in the corresponding configuration files.
+
+From the repository root, with the RMC environment activated:
+
+```bash
+export PYTHONPATH="$PWD"
+cd meta_analysis
+
+for method in RWMH HMC SMC SVGD LFIS PIS DDS; do
+    python run_analysis.py "config_${method}_gmm_2D_9.json"
+done
+
+for method in RWMH HMC SMC SVGD LFIS PIS DDS; do
+    python run_metrics.py "config_${method}_gmm_2D_9.json"
+done
+```
+
+To execute a single method, use its corresponding top-level
+configuration file. Sampling and metric artifacts are written
+under `results_gmm_2D_9/<method>/gmm_2D_9/`.
+
+These configurations provide initial benchmark settings.
+Computational budgets differ between methods, and the settings
+are not intended to establish equal-cost or tuned comparisons.
+
 ## Sampling artifacts
 
 Each configured method and target has a target-specific output directory.

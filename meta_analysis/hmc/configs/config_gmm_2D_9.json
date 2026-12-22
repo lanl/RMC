@@ -1,0 +1,17 @@
+{
+   "seed": 10,
+   "nsamples": 2000,
+   "dim": 2,
+   "sample_shape": [
+      2000,
+      2
+   ],
+   "maxiter": 150,
+   "numleapfrog": 200,
+   "step_size": 0.01,
+   "mean0": 0.0,
+   "std0": 1.0,
+   "log_freq": 10,
+   "store_path": false,
+   "reference_seed": 0
+}

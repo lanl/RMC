@@ -1,0 +1,26 @@
+{
+   "seed": 10,
+   "task": "train",
+   "batch_size": 500,
+   "method": "withoutweight",
+   "dim": 2,
+   "layer_widths": [
+      64,
+      64,
+      64
+   ],
+   "activation_func": "silu",
+   "opt_type": "ADAM",
+   "base_lr": 0.01,
+   "max_epochs": 1000,
+   "dt_max": 0.05,
+   "max_samples": 2000,
+   "nsamples": 2000,
+   "eval_every": 100,
+   "warm_start": false,
+   "max_loss": 0.05,
+   "max_subiter": 1,
+   "has_aux": true,
+   "schedule": "cosine",
+   "reference_seed": 0
+}

@@ -1,0 +1,8 @@
+{
+   "targets": [
+      "gmm_2D_9"
+   ],
+   "method": "smc",
+   "path_configs": "smc/configs/",
+   "path_out": "results_gmm_2D_9/smc/"
+}

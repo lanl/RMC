@@ -1,0 +1,19 @@
+{
+   "seed": 10,
+   "nsamples": 2000,
+   "dim": 2,
+   "sample_shape": [
+      2000,
+      2
+   ],
+   "T": 256,
+   "maxiter": 256,
+   "numsteps": 10,
+   "numleapfrog": 20,
+   "ESS_thres": 0.98,
+   "step_size": 0.02,
+   "log_freq": 20,
+   "reference_seed": 0,
+   "mean0": 0.0,
+   "std0": 1.0
+}

@@ -1,0 +1,8 @@
+{
+   "targets": [
+      "gmm_2D_9"
+   ],
+   "method": "dds",
+   "path_configs": "dds/configs/",
+   "path_out": "results_gmm_2D_9/dds/"
+}

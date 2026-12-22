@@ -1,0 +1,15 @@
+{
+   "seed": 10,
+   "reference_seed": 0,
+   "nsamples": 2000,
+   "dim": 2,
+   "sample_shape": [
+      2000,
+      2
+   ],
+   "mean0": 0.0,
+   "std0": 1.0,
+   "maxiter": 5000,
+   "step_size": 0.5,
+   "log_freq": 500
+}

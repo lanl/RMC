@@ -1,0 +1,27 @@
+{
+   "seed": 10,
+   "batch_size": 1000,
+   "dim": 2,
+   "layer_widths": [
+      64,
+      64,
+      64
+   ],
+   "activation_func": "silu",
+   "nn_type": "time_embed",
+   "opt_type": "ADAM",
+   "base_lr": 0.0005,
+   "max_epochs": 1000,
+   "dt_max": 0.2,
+   "sigma": 1.0,
+   "K": 100,
+   "beta_schedule": "cosine",
+   "max_samples": 12000,
+   "nsamples": 2000,
+   "eval_every": 100,
+   "warm_start": false,
+   "max_loss": -0.05,
+   "max_subiter": 1,
+   "has_aux": false,
+   "reference_seed": 0
+}
