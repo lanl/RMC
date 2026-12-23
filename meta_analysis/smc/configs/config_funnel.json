@@ -2,7 +2,6 @@
    "seed": 10,
    "nsamples": 2000,
    "dim": 10,
-   "sample_shape": [2000, 10],
    "T": 256,
    "maxiter": 256,
    "numsteps": 10,

@@ -61,7 +61,7 @@ def construct_sampling_object_and_override_conf(method: str, sampler_config: Dic
     overrides = {}
     if method in ("hmc", "rwmh"):
         overrides["density_cl"] = Dcl
-        overrides["sample_shape"] = tuple(sampler_config["sample_shape"])
+        overrides["sample_shape"] = tuple((sampler_config["nsamples"], sampler_config["dim"]))
         overrides["initial_sampler_cl"] = build_initial_distribution(
                     mean0=sampler_config["mean0"], std0=sampler_config["std0"], dim=sampler_config["dim"]
         )
@@ -78,7 +78,7 @@ def construct_sampling_object_and_override_conf(method: str, sampler_config: Dic
             overrides['initial_sampler_cl'] = build_classical_reference(
                 sampler_config
             )
-        overrides["sample_shape"] = tuple(sampler_config["sample_shape"])
+        overrides["sample_shape"] = tuple((sampler_config["nsamples"], sampler_config["dim"]))
         nsamples = sampler_config["nsamples"]
         T = sampler_config["T"]
         # Define tempering
@@ -96,7 +96,7 @@ def construct_sampling_object_and_override_conf(method: str, sampler_config: Dic
             overrides['initial_sampler_cl'] = build_classical_reference(
                 sampler_config
             )
-        overrides["sample_shape"] = tuple(sampler_config["sample_shape"])
+        overrides["sample_shape"] = tuple((sampler_config["nsamples"], sampler_config["dim"]))
         # Override configuration
         sampler_config.update(overrides)
         # Create sampler object
